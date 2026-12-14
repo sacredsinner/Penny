@@ -1,0 +1,86 @@
+name: Build Android APK
+
+# Builds the Penny Android app on GitHub's servers and publishes the APK as a
+# download on the "Latest Android app" release. Runs on every push to main that
+# touches the app, and can also be started by hand from the Actions tab.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'android/**'
+      - 'public/**'
+      - 'netlify/functions/utils/smsSources.js'
+      - 'index.html'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'capacitor.config.json'
+      - 'vite.config.js'
+      - '.github/workflows/android-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: true
+
+env:
+  # The deployed site the app talks to. Change it under
+  # Settings → Secrets and variables → Actions → Variables (PENNY_API_URL).
+  API_URL: ${{ vars.PENNY_API_URL || 'https://penny-rust-iota.vercel.app' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the web app for Android
+        run: VITE_API_BASE_URL="$API_URL" npm run build
+
+      - name: Copy it into the Android project
+        run: npx cap sync android
+
+      - name: Build the APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/penny.apk"
+
+      - name: Keep the APK with this run
+        uses: actions/upload-artifact@v4
+        with:
+          name: penny-apk
+          path: penny.apk
+
+      - name: Publish to the "Latest Android app" release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-latest
+          name: Latest Android app
+          prerelease: true
+          make_latest: false
+          body: |
+            Penny Android app built from ${{ github.sha }} on ${{ github.event.head_commit.timestamp || 'manual run' }}.
+            Talks to: ${{ env.API_URL }}
+
+            Install: download **penny.apk** on your Android phone, open it and allow installing from this source.
+          files: penny.apk
