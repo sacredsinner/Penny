@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
-import { isNative } from '../services/smsService';
+import { smsService } from '../services/smsService';
 import { SMS_SOURCES } from '../../netlify/functions/utils/smsSources.js';
 import { SmsForwardingCard } from '../components/SmsForwardingCard';
 import {
@@ -188,7 +188,7 @@ export function SettingsPage({
           </p>
         </div>
 
-        <label className="flex items-center justify-between gap-3 text-xs p-3 rounded-xl bg-slate-900/60 border border-slate-800 cursor-pointer">
+        {smsService.isAvailable() && <label className="flex items-center justify-between gap-3 text-xs p-3 rounded-xl bg-slate-900/60 border border-slate-800 cursor-pointer">
           <div>
             <p className="font-semibold text-slate-200">Import new alerts automatically</p>
             <p className="text-[11px] text-slate-400">While the Penny app is open on your phone</p>
@@ -199,7 +199,7 @@ export function SettingsPage({
             onChange={e => { setAutoImport(e.target.checked); setSavedNote(''); }}
             className="w-4 h-4 accent-emerald-500"
           />
-        </label>
+        </label>}
 
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -216,7 +216,7 @@ export function SettingsPage({
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors"
           >
             <Smartphone className="w-3.5 h-3.5" />
-            {isNative ? 'Scan SMS now' : 'Import SMS'}
+            {smsService.isAvailable() ? 'Scan SMS now' : 'Paste an SMS'}
           </button>
         </div>
 

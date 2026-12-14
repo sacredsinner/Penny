@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { smsService, isNative } from '../services/smsService';
+import { smsService } from '../services/smsService';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { SMS_SOURCES } from '../../netlify/functions/utils/smsSources.js';
@@ -124,7 +124,7 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
         )}
 
         {/* Native scan */}
-        {isNative ? (
+        {smsService.isAvailable() ? (
           <div className="my-4">
             <button
               onClick={handleScanDeviceSms}
@@ -142,10 +142,12 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
           <div className="my-4 p-3.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-300 space-y-1">
             <div className="flex items-center gap-2 font-semibold text-sky-400">
               <Smartphone className="w-4 h-4" />
-              <span>Scanning works in the Penny Android app</span>
+              <span>New alerts can arrive automatically</span>
             </div>
             <p className="text-slate-400 text-[11px]">
-              In the browser you can paste an alert below to import it.
+              Set up <strong className="text-slate-200">Auto-forward from your phone</strong> in{' '}
+              {onOpenSettings ? <button className="underline" onClick={onOpenSettings}>Settings</button> : 'Settings'}
+              {' '}so alerts are imported as they arrive. You can also paste an alert below.
             </p>
           </div>
         )}

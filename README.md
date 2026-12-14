@@ -107,6 +107,10 @@ VITE_API_BASE_URL=https://<your-project>.vercel.app npm run build
 npx cap sync android
 ```
 
-Then open `android/` in Android Studio and build the APK. On first scan, Android asks
-for permission to read SMS. Google Play restricts apps that read SMS, so install the
-APK directly rather than through the Play Store.
+GitHub Actions also builds it on every push (see `.github/workflows/android-apk.yml`) and
+publishes `penny.apk` on the *Latest Android app* release.
+
+The app does **not** ask for SMS permissions, because Google Play Protect blocks sideloaded
+apps that do. Alerts reach Penny through the forwarding link (Settings → Auto-forward).
+The inbox-reading code is still in `src/services/smsService.js` and switches on
+automatically if a native SmsReader plugin is ever added back.

@@ -24,15 +24,6 @@
 
         </activity>
 
-        <receiver
-            android:name=".SmsReceiver"
-            android:permission="android.permission.BROADCAST_SMS"
-            android:exported="true">
-            <intent-filter android:priority="999">
-                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
-            </intent-filter>
-        </receiver>
-
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -44,8 +35,7 @@
         </provider>
     </application>
 
-    <!-- Network & SMS Permissions -->
+    <!-- Network only. Penny does not read SMS itself: alerts arrive through the
+         forwarding link (Settings → Auto-forward), so Play Protect has nothing to block. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.READ_SMS" />
-    <uses-permission android:name="android.permission.RECEIVE_SMS" />
 </manifest>
