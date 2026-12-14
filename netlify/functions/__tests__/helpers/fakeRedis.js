@@ -26,9 +26,11 @@ export function createFakeRedis() {
       return added;
     },
     async hgetall(key) {
+      // Same shape as the real Upstash client with automaticDeserialization: false:
+      // a flat [field, value, field, value, …] array ([] when the hash is empty)
       const h = hashes.get(key);
-      if (!h || h.size === 0) return null;
-      return Object.fromEntries(h);
+      if (!h) return [];
+      return [...h.entries()].flat();
     },
     async hdel(key, ...fields) {
       const h = hashes.get(key);

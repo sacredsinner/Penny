@@ -72,7 +72,11 @@ function createRedisBackend(redis) {
 
     async listTxs(userId) {
       const all = await redis.hgetall(K.txs(userId));
-      return all ? Object.values(all).map(parse) : [];
+      if (!all) return [];
+      // With automaticDeserialization off, Upstash returns HGETALL as a flat
+      // [field, value, field, value, …] array; other clients return an object.
+      const values = Array.isArray(all) ? all.filter((_, i) => i % 2 === 1) : Object.values(all);
+      return values.map(parse);
     },
     async putTxs(userId, txs) {
       if (!txs.length) return;
