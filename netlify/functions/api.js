@@ -4,6 +4,7 @@ import {
   createUser,
   updateUser,
   getTransactions,
+  sanitizeTransactionUpdates,
   getTransactionById,
   createTransaction,
   updateTransaction,
@@ -17,7 +18,9 @@ import {
   hashPassword,
   verifyPassword,
   generateToken,
-  authenticateRequest
+  authenticateRequest,
+  createOAuthState,
+  verifyOAuthState
 } from './utils/auth.js';
 import {
   encryptData,
@@ -39,6 +42,7 @@ import {
   calculateGoalMetrics,
   aggregateReports
 } from './utils/budgetCalculations.js';
+import { getJwtSecret, getEncryptionSecret } from './utils/secrets.js';
 
 // Realistic mock email samples for Demo Mode (clearly labeled Demo Data)
 const SAMPLE_MOCK_EMAILS = [
@@ -170,6 +174,10 @@ export async function handler(event, context) {
   const host = headers.host || headers.Host || 'localhost:8888';
 
   try {
+    // Fail fast (before writing anything) if the server secrets are missing
+    getJwtSecret();
+    getEncryptionSecret();
+
     // ==========================================
     // PUBLIC AUTH ROUTES
     // ==========================================
@@ -180,13 +188,16 @@ export async function handler(event, context) {
         return jsonResponse(400, { error: 'Valid email and password (min 6 characters) are required.' });
       }
 
-      const existing = findUserByEmail(email);
+      const existing = await findUserByEmail(email);
       if (existing) {
         return jsonResponse(409, { error: 'An account with this email already exists. Please log in.' });
       }
 
       const passwordHash = await hashPassword(password);
-      const user = createUser({ email, passwordHash, name });
+      const user = await createUser({ email, passwordHash, name });
+      if (!user) {
+        return jsonResponse(409, { error: 'An account with this email already exists. Please log in.' });
+      }
       const token = generateToken(user);
 
       return jsonResponse(201, {
@@ -210,7 +221,7 @@ export async function handler(event, context) {
         return jsonResponse(400, { error: 'Email and password are required.' });
       }
 
-      const user = findUserByEmail(email);
+      const user = await findUserByEmail(email);
       if (!user) {
         return jsonResponse(401, { error: 'Invalid email or password.' });
       }
@@ -241,7 +252,7 @@ export async function handler(event, context) {
     // (Enforce User Ownership On Every Request)
     // ==========================================
 
-    const { user, error: authError } = authenticateRequest(headers);
+    const { user, error: authError } = await authenticateRequest(headers);
     if (authError || !user) {
       return jsonResponse(401, { error: authError || 'Unauthorized access' });
     }
@@ -293,12 +304,12 @@ export async function handler(event, context) {
         return jsonResponse(400, {
           error: 'Google Cloud credentials are not configured.',
           configured: false,
-          instructions: 'Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Netlify environment variables.'
+          instructions: 'Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in your Vercel project (Settings → Environment Variables), then redeploy.'
         });
       }
 
       try {
-        const authUrl = getAuthorizationUrl(user.id, host);
+        const authUrl = getAuthorizationUrl(createOAuthState(user.id), host);
         return jsonResponse(200, { authUrl });
       } catch (err) {
         return jsonResponse(500, { error: err.message });
@@ -307,9 +318,12 @@ export async function handler(event, context) {
 
     // POST /api/gmail/callback
     if (method === 'POST' && path === '/api/gmail/callback') {
-      const { code } = body;
+      const { code, state } = body;
       if (!code) {
         return jsonResponse(400, { error: 'Authorization code is required' });
+      }
+      if (!verifyOAuthState(state, user.id)) {
+        return jsonResponse(400, { error: 'This Google sign-in link was not started from your account or has expired. Please click Connect Gmail again.' });
       }
 
       try {
@@ -321,7 +335,7 @@ export async function handler(event, context) {
           expiresAt: tokens.expiresAt
         });
 
-        const updatedUser = updateUser(user.id, {
+        const updatedUser = await updateUser(user.id, {
           gmailConfig: {
             ...user.gmailConfig,
             isConnected: true,
@@ -336,14 +350,15 @@ export async function handler(event, context) {
           connectedEmail: updatedUser.gmailConfig.email
         });
       } catch (err) {
-        return jsonResponse(500, { error: `Google OAuth error: ${err.message}` });
+        console.error('Google OAuth error:', err);
+        return jsonResponse(502, { error: 'Google rejected the sign-in. Please try connecting Gmail again.' });
       }
     }
 
     // POST /api/gmail/config
     if (method === 'POST' && path === '/api/gmail/config') {
       const { senders, label, dateRange } = body;
-      const updatedUser = updateUser(user.id, {
+      const updatedUser = await updateUser(user.id, {
         gmailConfig: {
           ...user.gmailConfig,
           senders: Array.isArray(senders) ? senders : user.gmailConfig?.senders || [],
@@ -389,7 +404,7 @@ export async function handler(event, context) {
         }
       }
 
-      const imported = batchCreateTransactions(user.id, parsedTxs);
+      const imported = await batchCreateTransactions(user.id, parsedTxs);
 
       return jsonResponse(200, {
         success: true,
@@ -422,7 +437,7 @@ export async function handler(event, context) {
           accessToken = refreshed.accessToken;
           tokens.accessToken = refreshed.accessToken;
           tokens.expiresAt = refreshed.expiresAt;
-          updateUser(user.id, {
+          await updateUser(user.id, {
             gmailConfig: {
               ...user.gmailConfig,
               tokensEncrypted: encryptData(tokens)
@@ -456,10 +471,10 @@ export async function handler(event, context) {
         }
 
         // Batch create with duplicate detection (gmailMessageId, referenceNumber, fuzzy matches)
-        const imported = batchCreateTransactions(user.id, parsedTxs);
+        const imported = await batchCreateTransactions(user.id, parsedTxs);
 
         // Update lastSync timestamp
-        updateUser(user.id, {
+        await updateUser(user.id, {
           gmailConfig: {
             ...user.gmailConfig,
             lastSync: new Date().toISOString()
@@ -493,7 +508,7 @@ export async function handler(event, context) {
         }
       }
 
-      const imported = batchCreateTransactions(user.id, parsedTxs);
+      const imported = await batchCreateTransactions(user.id, parsedTxs);
 
       return jsonResponse(200, {
         success: true,
@@ -514,7 +529,7 @@ export async function handler(event, context) {
         }
       }
 
-      updateUser(user.id, {
+      await updateUser(user.id, {
         gmailConfig: {
           isConnected: false,
           email: null,
@@ -532,10 +547,20 @@ export async function handler(event, context) {
       });
     }
 
+    // POST /api/transactions/clear-all (Settings → "Clear all transactions")
+    if (method === 'POST' && path === '/api/transactions/clear-all') {
+      const count = await deleteUserTransactions(user.id);
+      return jsonResponse(200, {
+        success: true,
+        deletedCount: count,
+        message: `Deleted ${count} transactions.`
+      });
+    }
+
     // POST /api/gmail/delete-data
     if (method === 'POST' && path === '/api/gmail/delete-data') {
       const { sourceOnly } = body;
-      const count = deleteUserTransactions(user.id, { sourceOnly: sourceOnly || null });
+      const count = await deleteUserTransactions(user.id, { sourceOnly: sourceOnly || null });
       return jsonResponse(200, {
         success: true,
         deletedCount: count,
@@ -549,7 +574,7 @@ export async function handler(event, context) {
 
     // GET /api/transactions
     if (method === 'GET' && path === '/api/transactions') {
-      const txs = getTransactions(user.id, query);
+      const txs = await getTransactions(user.id, query);
       return jsonResponse(200, { transactions: txs });
     }
 
@@ -559,9 +584,11 @@ export async function handler(event, context) {
       if (!amount || isNaN(parseFloat(amount))) {
         return jsonResponse(400, { error: 'Valid amount is required.' });
       }
+      // Validates amount, currency, date and type (throws a 400 on bad input)
+      sanitizeTransactionUpdates({ amount, currency, date, type });
 
       const autoCategory = category || suggestCategory(merchant, notes);
-      const newTx = createTransaction(user.id, {
+      const newTx = await createTransaction(user.id, {
         amount,
         currency: currency || 'USD',
         merchant: merchant || 'Manual Entry',
@@ -580,7 +607,7 @@ export async function handler(event, context) {
     // PUT /api/transactions/:id
     if (method === 'PUT' && path.startsWith('/api/transactions/')) {
       const txId = path.split('/')[3];
-      const updated = updateTransaction(user.id, txId, body);
+      const updated = await updateTransaction(user.id, txId, body);
       if (!updated) {
         return jsonResponse(404, { error: 'Transaction not found or permission denied.' });
       }
@@ -588,9 +615,9 @@ export async function handler(event, context) {
     }
 
     // POST /api/transactions/:id/approve
-    if (method === 'POST' && path.includes('/approve')) {
+    if (method === 'POST' && /^\/api\/transactions\/[^/]+\/approve$/.test(path)) {
       const txId = path.split('/')[3];
-      const updated = updateTransaction(user.id, txId, {
+      const updated = await updateTransaction(user.id, txId, {
         status: 'confirmed',
         isPossibleDuplicate: false
       });
@@ -603,7 +630,7 @@ export async function handler(event, context) {
     // DELETE /api/transactions/:id
     if (method === 'DELETE' && path.startsWith('/api/transactions/')) {
       const txId = path.split('/')[3];
-      const deleted = deleteTransaction(user.id, txId);
+      const deleted = await deleteTransaction(user.id, txId);
       if (!deleted) {
         return jsonResponse(404, { error: 'Transaction not found or permission denied.' });
       }
@@ -616,7 +643,7 @@ export async function handler(event, context) {
 
     // GET /api/reports
     if (method === 'GET' && path === '/api/reports') {
-      const txs = getTransactions(user.id);
+      const txs = await getTransactions(user.id);
       const reports = aggregateReports(txs);
       return jsonResponse(200, {
         reports,
@@ -626,7 +653,7 @@ export async function handler(event, context) {
 
     // GET /api/budget-goals
     if (method === 'GET' && path === '/api/budget-goals') {
-      const goal = getGoal(user.id) || {
+      const goal = (await getGoal(user.id)) || {
         monthlyIncome: 0,
         essentialExpenses: 0,
         savingsTarget: 0,
@@ -635,7 +662,7 @@ export async function handler(event, context) {
         categoryLimits: {}
       };
 
-      const txs = getTransactions(user.id);
+      const txs = await getTransactions(user.id);
       const metrics = calculateGoalMetrics(goal, txs);
 
       return jsonResponse(200, { goal: metrics });
@@ -643,8 +670,8 @@ export async function handler(event, context) {
 
     // POST /api/budget-goals
     if (method === 'POST' && path === '/api/budget-goals') {
-      const saved = saveGoal(user.id, body);
-      const txs = getTransactions(user.id);
+      const saved = await saveGoal(user.id, body);
+      const txs = await getTransactions(user.id);
       const metrics = calculateGoalMetrics(saved, txs);
       return jsonResponse(200, {
         success: true,
@@ -654,7 +681,11 @@ export async function handler(event, context) {
 
     return jsonResponse(404, { error: `Endpoint not found: ${method} ${path}` });
   } catch (err) {
+    if (err.statusCode && err.statusCode < 500) {
+      return jsonResponse(err.statusCode, { error: err.message });
+    }
     console.error('API Error:', err);
-    return jsonResponse(500, { error: `Internal Server Error: ${err.message}` });
+    const isConfigError = err.message && err.message.startsWith('Server misconfigured');
+    return jsonResponse(500, { error: isConfigError ? err.message : 'Internal server error. Please try again.' });
   }
 }

@@ -1,8 +1,15 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { handler } from './netlify/functions/api.js';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => {
+  // Make .env values (JWT_SECRET, GOOGLE_CLIENT_ID, …) visible to the local API
+  const env = loadEnv(mode, process.cwd(), '');
+  for (const [key, value] of Object.entries(env)) {
+    if (process.env[key] === undefined) process.env[key] = value;
+  }
+
+  return {
   plugins: [
     react(),
     {
@@ -54,4 +61,5 @@ export default defineConfig({
     port: 5173,
     host: true
   }
+};
 });

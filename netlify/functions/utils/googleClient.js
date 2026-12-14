@@ -6,8 +6,6 @@
  * OAuth tokens are encrypted before being saved to storage.
  */
 
-import { encryptData, decryptData } from './crypto.js';
-
 const GMAIL_READONLY_SCOPE = 'https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/userinfo.email';
 
 export function isGoogleOAuthConfigured() {
@@ -16,29 +14,33 @@ export function isGoogleOAuthConfigured() {
   return Boolean(clientId && clientSecret && clientId.trim() !== '' && clientSecret.trim() !== '');
 }
 
+/**
+ * Google sends the browser back to this URL with ?code=…&state=….
+ * It must be a page of the web app (not the API): the app is the part that
+ * holds the user's login token and posts the code to POST /api/gmail/callback.
+ * The exact same URL has to be listed under "Authorized redirect URIs" in
+ * Google Cloud Console.
+ */
 export function getRedirectUri(requestHost) {
   if (process.env.GOOGLE_REDIRECT_URI) {
     return process.env.GOOGLE_REDIRECT_URI;
   }
-  // Construct based on host
-  const host = requestHost || 'localhost:8888';
-  const proto = host.includes('localhost') ? 'http' : 'https';
-  return `${proto}://${host}/api/gmail/callback`;
+  const host = requestHost || 'localhost:5173';
+  const isLocal = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host);
+  const proto = isLocal ? 'http' : 'https';
+  return `${proto}://${host}/oauth/callback`;
 }
 
 /**
  * Generates the Google OAuth 2.0 authorization URL.
  */
-export function getAuthorizationUrl(userId, requestHost) {
+export function getAuthorizationUrl(state, requestHost) {
   if (!isGoogleOAuthConfigured()) {
     throw new Error('Google OAuth is not configured. Missing GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET.');
   }
 
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const redirectUri = getRedirectUri(requestHost);
-
-  // State parameter to verify user session during callback
-  const state = Buffer.from(JSON.stringify({ userId, ts: Date.now() })).toString('base64');
 
   const params = new URLSearchParams({
     client_id: clientId,
@@ -165,7 +167,9 @@ export async function searchAndFetchGmailMessages(accessToken, options = {}) {
 
   // Label filter
   if (label && label.trim() !== '') {
-    queryParts.push(`label:${label.trim()}`);
+    // Gmail search needs quotes around label names that contain spaces
+    const cleanLabel = label.trim().replace(/"/g, '');
+    queryParts.push(/\s/.test(cleanLabel) ? `label:"${cleanLabel}"` : `label:${cleanLabel}`);
   }
 
   // Senders filter
@@ -219,18 +223,12 @@ export async function searchAndFetchGmailMessages(accessToken, options = {}) {
       const sender = getHeader('From');
       const dateHeader = getHeader('Date');
 
-      // Extract plain text snippet or body
+      // Start from the snippet, then add the full body (plain text preferred,
+      // otherwise HTML converted to text) from any depth of the MIME tree.
       let bodyText = msg.snippet || '';
-      
-      // If snippet is short, check payload parts for text/plain
-      if (msg.payload?.parts) {
-        for (const part of msg.payload.parts) {
-          if (part.mimeType === 'text/plain' && part.body?.data) {
-            const decoded = Buffer.from(part.body.data, 'base64').toString('utf8');
-            bodyText += `\n${decoded}`;
-            break;
-          }
-        }
+      const fullBody = extractBodyText(msg.payload);
+      if (fullBody) {
+        bodyText += `\n${fullBody}`;
       }
 
       emailItems.push({
@@ -246,4 +244,49 @@ export async function searchAndFetchGmailMessages(accessToken, options = {}) {
   }
 
   return emailItems;
+}
+
+function decodeBase64Url(data) {
+  return Buffer.from(String(data).replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
+}
+
+function htmlToText(html) {
+  return html
+    .replace(/<(style|script)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|tr|li|h\d)>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&quot;/gi, '"')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n\s*\n+/g, '\n')
+    .trim();
+}
+
+/**
+ * Walks a Gmail message payload (which can nest multipart/mixed →
+ * multipart/alternative → text/plain) and returns readable body text.
+ */
+export function extractBodyText(payload) {
+  if (!payload) return '';
+  let plain = null;
+  let html = null;
+
+  const walk = (part) => {
+    if (!part) return;
+    if (part.body?.data) {
+      if (part.mimeType === 'text/plain' && plain === null) plain = decodeBase64Url(part.body.data);
+      if (part.mimeType === 'text/html' && html === null) html = decodeBase64Url(part.body.data);
+    }
+    (part.parts || []).forEach(walk);
+  };
+  walk(payload);
+
+  if (plain && plain.trim()) return plain.slice(0, 20000);
+  if (html) return htmlToText(html).slice(0, 20000);
+  return '';
 }

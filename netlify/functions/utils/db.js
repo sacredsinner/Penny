@@ -1,90 +1,39 @@
-import fs from 'fs';
-import path from 'path';
+import { getBackend } from './storage.js';
 
-// Store data in a persistent directory.
-// On Netlify serverless, /tmp is writable across warm invocations.
-// Locally or in custom environments, we store in project's .data folder.
-function getDbFilePath() {
-  if (process.env.STORAGE_FILE_PATH) {
-    return process.env.STORAGE_FILE_PATH;
-  }
-  const isNetlifyLambda = Boolean(process.env.NETLIFY || process.env.LAMBDA_TASK_ROOT || process.env.AWS_EXECUTION_ENV);
-  const baseDir = isNetlifyLambda ? '/tmp' : path.resolve(process.cwd(), '.data');
-  if (!fs.existsSync(baseDir)) {
-    try {
-      fs.mkdirSync(baseDir, { recursive: true });
-    } catch {
-      // directory might already exist
-    }
-  }
-  return path.join(baseDir, 'penny_db.json');
-}
+/**
+ * Data access for Penny. Every function is async and every transaction query
+ * is scoped to the owning userId.
+ */
 
-const DB_FILE = getDbFilePath();
+const newId = (prefix) => `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+const normEmail = (email) => String(email || '').toLowerCase().trim();
 
-function getInitialData() {
-  return {
-    users: [],
-    transactions: [],
-    goals: []
-  };
-}
+// ---------------------------------------------------------------------------
+// Users
+// ---------------------------------------------------------------------------
 
-let memoryCache = null;
-
-function readDb() {
-  if (memoryCache) {
-    return memoryCache;
-  }
-  try {
-    if (fs.existsSync(DB_FILE)) {
-      const content = fs.readFileSync(DB_FILE, 'utf8');
-      memoryCache = JSON.parse(content);
-      return memoryCache;
-    }
-  } catch (err) {
-    console.error('Error reading DB, initializing new:', err.message);
-  }
-  memoryCache = getInitialData();
-  writeDb(memoryCache);
-  return memoryCache;
-}
-
-function writeDb(data) {
-  memoryCache = data;
-  try {
-    const dir = path.dirname(DB_FILE);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
-    const tempFile = `${DB_FILE}.${Date.now()}.tmp`;
-    fs.writeFileSync(tempFile, JSON.stringify(data, null, 2), 'utf8');
-    fs.renameSync(tempFile, DB_FILE);
-  } catch (err) {
-    console.error('Error writing DB file:', err.message);
-  }
-}
-
-// User Methods
-export function findUserByEmail(email) {
+export async function findUserByEmail(email) {
   if (!email) return null;
-  const db = readDb();
-  return db.users.find(u => u.email.toLowerCase() === email.toLowerCase().trim()) || null;
+  const db = await getBackend();
+  const id = await db.getUserIdByEmail(normEmail(email));
+  return id ? db.getUserById(id) : null;
 }
 
-export function findUserById(id) {
+export async function findUserById(id) {
   if (!id) return null;
-  const db = readDb();
-  return db.users.find(u => u.id === id) || null;
+  const db = await getBackend();
+  return db.getUserById(id);
 }
 
-export function createUser(userData) {
-  const db = readDb();
+/** Returns the new user, or null if the email is already registered. */
+export async function createUser(userData) {
+  const db = await getBackend();
+  const email = normEmail(userData.email);
   const newUser = {
-    id: `user_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-    email: userData.email.toLowerCase().trim(),
+    id: newId('user'),
+    email,
     passwordHash: userData.passwordHash,
-    name: userData.name || userData.email.split('@')[0],
+    name: userData.name || email.split('@')[0],
     createdAt: new Date().toISOString(),
     gmailConfig: {
       isConnected: false,
@@ -96,39 +45,36 @@ export function createUser(userData) {
       tokensEncrypted: null
     }
   };
-  db.users.push(newUser);
-  writeDb(db);
-  return newUser;
+  const inserted = await db.insertUser(newUser);
+  return inserted ? newUser : null;
 }
 
-export function updateUser(id, updates) {
-  const db = readDb();
-  const index = db.users.findIndex(u => u.id === id);
-  if (index === -1) return null;
-
-  db.users[index] = {
-    ...db.users[index],
-    ...updates,
-    updatedAt: new Date().toISOString()
-  };
-  writeDb(db);
-  return db.users[index];
+export async function updateUser(id, updates) {
+  const db = await getBackend();
+  const current = await db.getUserById(id);
+  if (!current) return null;
+  // id and email can't be changed through updates
+  const { id: _id, email: _email, ...rest } = updates || {};
+  const updated = { ...current, ...rest, updatedAt: new Date().toISOString() };
+  await db.putUser(updated);
+  return updated;
 }
 
-export function deleteUser(id) {
-  const db = readDb();
-  db.users = db.users.filter(u => u.id !== id);
-  db.transactions = db.transactions.filter(t => t.userId !== id);
-  db.goals = db.goals.filter(g => g.userId !== id);
-  writeDb(db);
+export async function deleteUser(id) {
+  const db = await getBackend();
+  const user = await db.getUserById(id);
+  if (!user) return false;
+  await db.removeUser(user);
   return true;
 }
 
-// Transaction Methods (Strict User Ownership Enforced)
-export function getTransactions(userId, filters = {}) {
-  const db = readDb();
-  // Filter strictly by userId
-  let userTxs = db.transactions.filter(t => t.userId === userId);
+// ---------------------------------------------------------------------------
+// Transactions (strict user ownership)
+// ---------------------------------------------------------------------------
+
+export async function getTransactions(userId, filters = {}) {
+  const db = await getBackend();
+  let userTxs = await db.listTxs(userId);
 
   if (filters.status) {
     userTxs = userTxs.filter(t => t.status === filters.status);
@@ -139,7 +85,7 @@ export function getTransactions(userId, filters = {}) {
   if (filters.type) {
     userTxs = userTxs.filter(t => t.type === filters.type);
   }
-  if (filters.currency) {
+  if (filters.currency && filters.currency.toUpperCase() !== 'ALL') {
     userTxs = userTxs.filter(t => t.currency === filters.currency.toUpperCase());
   }
   if (filters.search) {
@@ -152,28 +98,27 @@ export function getTransactions(userId, filters = {}) {
     );
   }
   if (filters.startDate) {
-    userTxs = userTxs.filter(t => new Date(t.date) >= new Date(filters.startDate));
+    userTxs = userTxs.filter(t => t.date >= filters.startDate);
   }
   if (filters.endDate) {
-    userTxs = userTxs.filter(t => new Date(t.date) <= new Date(filters.endDate));
+    userTxs = userTxs.filter(t => t.date <= filters.endDate);
   }
 
-  // Sort descending by date
-  return userTxs.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  // Newest first (dates are YYYY-MM-DD, so string order is date order)
+  return userTxs.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || '').localeCompare(a.createdAt || ''));
 }
 
-export function getTransactionById(userId, txId) {
-  const db = readDb();
-  // Strict user ownership check
-  return db.transactions.find(t => t.id === txId && t.userId === userId) || null;
+export async function getTransactionById(userId, txId) {
+  const txs = await (await getBackend()).listTxs(userId);
+  return txs.find(t => t.id === txId) || null;
 }
 
-export function createTransaction(userId, txData) {
-  const db = readDb();
-  const newTx = {
-    id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+function buildTransaction(userId, txData, defaults = {}) {
+  const now = new Date().toISOString();
+  return {
+    id: newId('tx'),
     userId,
-    amount: parseFloat(txData.amount) || 0,
+    amount: Math.round((parseFloat(txData.amount) || 0) * 100) / 100,
     currency: (txData.currency || 'USD').toUpperCase(),
     merchant: txData.merchant ? String(txData.merchant).trim() : 'Unknown Merchant',
     date: txData.date || new Date().toISOString().split('T')[0],
@@ -182,150 +127,169 @@ export function createTransaction(userId, txData) {
     status: txData.status === 'needs_review' ? 'needs_review' : 'confirmed',
     referenceNumber: txData.referenceNumber || null,
     gmailMessageId: txData.gmailMessageId || null,
-    source: txData.source || 'manual', // 'gmail' | 'manual' | 'demo'
+    source: txData.source || defaults.source || 'manual', // 'gmail' | 'sms' | 'manual' | 'demo'
     isPossibleDuplicate: Boolean(txData.isPossibleDuplicate),
     notes: txData.notes || '',
     rawSubject: txData.rawSubject || null,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
+    createdAt: now,
+    updatedAt: now
   };
+}
 
-  db.transactions.push(newTx);
-  writeDb(db);
+export async function createTransaction(userId, txData) {
+  const db = await getBackend();
+  const newTx = buildTransaction(userId, txData);
+  await db.putTxs(userId, [newTx]);
   return newTx;
 }
 
-export function updateTransaction(userId, txId, updates) {
-  const db = readDb();
-  const index = db.transactions.findIndex(t => t.id === txId && t.userId === userId);
-  if (index === -1) return null;
+const TX_TYPES = ['expense', 'income', 'refund', 'transfer'];
+const TX_STATUSES = ['confirmed', 'needs_review'];
 
-  const current = db.transactions[index];
+/**
+ * Only these fields can be changed by a client. Everything else (id, userId,
+ * source, gmailMessageId, timestamps…) is server-controlled.
+ * Throws an Error with .statusCode = 400 on invalid input.
+ */
+export function sanitizeTransactionUpdates(updates = {}) {
+  const clean = {};
+  const fail = (msg) => { const e = new Error(msg); e.statusCode = 400; throw e; };
+
+  if (updates.amount !== undefined) {
+    const amount = parseFloat(updates.amount);
+    if (!Number.isFinite(amount) || amount < 0) fail('Amount must be a non-negative number.');
+    clean.amount = Math.round(amount * 100) / 100;
+  }
+  if (updates.currency !== undefined) {
+    const currency = String(updates.currency).trim().toUpperCase();
+    if (!/^[A-Z]{3}$/.test(currency)) fail('Currency must be a 3-letter code such as USD.');
+    clean.currency = currency;
+  }
+  if (updates.merchant !== undefined) {
+    clean.merchant = String(updates.merchant).trim().slice(0, 120) || 'Unknown Merchant';
+  }
+  if (updates.date !== undefined) {
+    const date = String(updates.date).trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(new Date(date).getTime())) fail('Date must be in YYYY-MM-DD format.');
+    clean.date = date;
+  }
+  if (updates.type !== undefined) {
+    if (!TX_TYPES.includes(updates.type)) fail(`Type must be one of: ${TX_TYPES.join(', ')}.`);
+    clean.type = updates.type;
+  }
+  if (updates.status !== undefined) {
+    if (!TX_STATUSES.includes(updates.status)) fail(`Status must be one of: ${TX_STATUSES.join(', ')}.`);
+    clean.status = updates.status;
+  }
+  if (updates.category !== undefined) {
+    clean.category = String(updates.category).trim().slice(0, 60) || 'General';
+  }
+  if (updates.referenceNumber !== undefined) {
+    clean.referenceNumber = updates.referenceNumber ? String(updates.referenceNumber).trim().slice(0, 60) : null;
+  }
+  if (updates.notes !== undefined) {
+    clean.notes = String(updates.notes || '').slice(0, 500);
+  }
+  if (updates.isPossibleDuplicate !== undefined) {
+    clean.isPossibleDuplicate = Boolean(updates.isPossibleDuplicate);
+  }
+  return clean;
+}
+
+export async function updateTransaction(userId, txId, updates) {
+  const db = await getBackend();
+  const current = (await db.listTxs(userId)).find(t => t.id === txId);
+  if (!current) return null;
+
+  const clean = sanitizeTransactionUpdates(updates);
   const updated = {
     ...current,
-    ...updates,
-    amount: updates.amount !== undefined ? parseFloat(updates.amount) : current.amount,
-    currency: updates.currency ? updates.currency.toUpperCase() : current.currency,
+    ...clean,
     updatedAt: new Date().toISOString()
   };
 
-  db.transactions[index] = updated;
-  writeDb(db);
+  await db.putTxs(userId, [updated]);
   return updated;
 }
 
-export function deleteTransaction(userId, txId) {
-  const db = readDb();
-  const index = db.transactions.findIndex(t => t.id === txId && t.userId === userId);
-  if (index === -1) return false;
-
-  db.transactions.splice(index, 1);
-  writeDb(db);
+export async function deleteTransaction(userId, txId) {
+  const db = await getBackend();
+  const exists = (await db.listTxs(userId)).some(t => t.id === txId);
+  if (!exists) return false;
+  await db.removeTxs(userId, [txId]);
   return true;
 }
 
-export function deleteUserTransactions(userId, options = {}) {
-  const db = readDb();
-  const initialCount = db.transactions.length;
-  
-  if (options.sourceOnly) {
-    db.transactions = db.transactions.filter(t => !(t.userId === userId && t.source === options.sourceOnly));
-  } else {
-    db.transactions = db.transactions.filter(t => t.userId !== userId);
-  }
-  
-  writeDb(db);
-  return initialCount - db.transactions.length;
+export async function deleteUserTransactions(userId, options = {}) {
+  const db = await getBackend();
+  const txs = await db.listTxs(userId);
+  const toDelete = options.sourceOnly ? txs.filter(t => t.source === options.sourceOnly) : txs;
+  await db.removeTxs(userId, toDelete.map(t => t.id));
+  return toDelete.length;
 }
 
-export function batchCreateTransactions(userId, txsList) {
-  const db = readDb();
+export async function batchCreateTransactions(userId, txsList) {
+  const db = await getBackend();
+  const existing = await db.listTxs(userId);
   const created = [];
 
   for (const txData of txsList) {
-    // Check for exact duplicate by gmailMessageId
-    if (txData.gmailMessageId) {
-      const exists = db.transactions.some(t => t.userId === userId && t.gmailMessageId === txData.gmailMessageId);
-      if (exists) continue;
-    }
+    const pool = existing.concat(created);
 
-    // Check for duplicate by referenceNumber
-    if (txData.referenceNumber) {
-      const refExists = db.transactions.some(t => t.userId === userId && t.referenceNumber === txData.referenceNumber);
-      if (refExists) continue;
-    }
+    // Exact duplicate by Gmail/SMS message id
+    if (txData.gmailMessageId && pool.some(t => t.gmailMessageId === txData.gmailMessageId)) continue;
 
-    // Check for possible duplicate (same date, same amount, same currency, similar merchant)
-    let isPossibleDuplicate = false;
-    const fuzzyMatch = db.transactions.some(t =>
-      t.userId === userId &&
+    // Duplicate by reference number
+    if (txData.referenceNumber && pool.some(t => t.referenceNumber === txData.referenceNumber)) continue;
+
+    // Possible duplicate: same date, amount, currency and merchant
+    const currency = (txData.currency || 'USD').toUpperCase();
+    const isPossibleDuplicate = pool.some(t =>
       t.date === txData.date &&
       Math.abs(t.amount - txData.amount) < 0.01 &&
-      t.currency === (txData.currency || 'USD').toUpperCase() &&
-      t.merchant.toLowerCase() === (txData.merchant || '').toLowerCase()
+      t.currency === currency &&
+      (t.merchant || '').toLowerCase() === (txData.merchant || '').toLowerCase()
     );
 
-    if (fuzzyMatch) {
-      isPossibleDuplicate = true;
-    }
-
-    const newTx = {
-      id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 8)}_${Math.floor(Math.random() * 1000)}`,
-      userId,
-      amount: parseFloat(txData.amount) || 0,
-      currency: (txData.currency || 'USD').toUpperCase(),
-      merchant: txData.merchant ? String(txData.merchant).trim() : 'Unknown Merchant',
-      date: txData.date || new Date().toISOString().split('T')[0],
-      type: ['expense', 'income', 'refund', 'transfer'].includes(txData.type) ? txData.type : 'expense',
-      category: txData.category || 'General',
-      status: (isPossibleDuplicate || txData.status === 'needs_review') ? 'needs_review' : 'confirmed',
-      referenceNumber: txData.referenceNumber || null,
-      gmailMessageId: txData.gmailMessageId || null,
-      source: txData.source || 'gmail',
+    const newTx = buildTransaction(userId, {
+      ...txData,
       isPossibleDuplicate,
-      notes: txData.notes || (isPossibleDuplicate ? 'Possible duplicate transaction detected' : ''),
-      rawSubject: txData.rawSubject || null,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    };
-
-    db.transactions.push(newTx);
+      status: (isPossibleDuplicate || txData.status === 'needs_review') ? 'needs_review' : 'confirmed',
+      notes: txData.notes || (isPossibleDuplicate ? 'Possible duplicate transaction detected' : '')
+    }, { source: 'gmail' });
     created.push(newTx);
   }
 
-  writeDb(db);
+  await db.putTxs(userId, created);
   return created;
 }
 
-// Goals Methods (Strict User Ownership Enforced)
-export function getGoal(userId) {
-  const db = readDb();
-  return db.goals.find(g => g.userId === userId) || null;
+// ---------------------------------------------------------------------------
+// Goals
+// ---------------------------------------------------------------------------
+
+export async function getGoal(userId) {
+  return (await getBackend()).getGoal(userId);
 }
 
-export function saveGoal(userId, goalData) {
-  const db = readDb();
-  const index = db.goals.findIndex(g => g.userId === userId);
+export async function saveGoal(userId, goalData) {
+  const db = await getBackend();
+  const current = await db.getGoal(userId);
   const now = new Date().toISOString();
 
   const record = {
+    ...(current || {}),
     userId,
     monthlyIncome: parseFloat(goalData.monthlyIncome) || 0,
     essentialExpenses: parseFloat(goalData.essentialExpenses) || 0,
     savingsTarget: parseFloat(goalData.savingsTarget) || 0,
     currentSavings: parseFloat(goalData.currentSavings) || 0,
     deadline: goalData.deadline || null,
-    categoryLimits: goalData.categoryLimits || {},
+    categoryLimits: (goalData.categoryLimits && typeof goalData.categoryLimits === 'object') ? goalData.categoryLimits : {},
+    createdAt: current?.createdAt || now,
     updatedAt: now
   };
 
-  if (index === -1) {
-    record.createdAt = now;
-    db.goals.push(record);
-  } else {
-    db.goals[index] = { ...db.goals[index], ...record };
-  }
-
-  writeDb(db);
+  await db.putGoal(userId, record);
   return record;
 }

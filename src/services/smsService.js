@@ -1,5 +1,5 @@
 import { Capacitor } from '@capacitor/core';
-import { api } from './api';
+import { request } from './api';
 
 export const isNative = Capacitor.isNativePlatform();
 
@@ -16,21 +16,7 @@ export const smsService = {
 
   syncSmsMessages: async (messages) => {
     // Send to backend API for rule-based parsing and persistent storage
-    const token = localStorage.getItem('penny_token');
-    const res = await fetch('/api/sms/sync', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-      },
-      body: JSON.stringify({ messages })
-    });
-
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.error || 'Failed to sync SMS transactions');
-    }
-    return data;
+    return request('/sms/sync', { method: 'POST', body: JSON.stringify({ messages }) });
   },
 
   listenForIncoming: (onMessage) => {

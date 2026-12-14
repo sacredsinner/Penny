@@ -34,17 +34,28 @@ export function App() {
 
   // Check for OAuth callback code in URL search params
   useEffect(() => {
+    if (!user) return;
     const params = new URLSearchParams(window.location.search);
     const code = params.get('code');
-    if (code && user) {
-      window.history.replaceState({}, document.title, window.location.pathname);
-      handleOAuthCallback(code);
+    const state = params.get('state');
+    const oauthError = params.get('error');
+    if (!code && !oauthError) return;
+
+    // Clear the one-time code from the address bar and go back to the app root
+    window.history.replaceState({}, document.title, '/');
+
+    if (oauthError) {
+      alert(oauthError === 'access_denied'
+        ? 'Gmail was not connected because access was declined.'
+        : `Google sign-in failed: ${oauthError}`);
+      return;
     }
+    handleOAuthCallback(code, state);
   }, [user]);
 
-  const handleOAuthCallback = async (code) => {
+  const handleOAuthCallback = async (code, state) => {
     try {
-      await api.gmail.sendCallbackCode(code);
+      await api.gmail.sendCallbackCode(code, state);
       alert('Google account successfully linked!');
       refreshAllData();
     } catch (err) {

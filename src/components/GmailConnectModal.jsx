@@ -399,12 +399,12 @@ export function GmailConnectModal({ isOpen, onClose, onSyncComplete }) {
                 <li>Add Scope: <code className="text-emerald-400 bg-slate-950 px-1 py-0.5 rounded">https://www.googleapis.com/auth/gmail.readonly</code></li>
                 <li><strong>Testing Mode / Test Users:</strong> While your Google Cloud app is unverified in Testing status, you MUST add your Gmail address under <strong className="text-slate-200">Test Users</strong> to authorize access.</li>
                 <li>Create <strong className="text-slate-200">OAuth 2.0 Client ID</strong> (Web application).</li>
-                <li>Set Authorized Redirect URI to: <code className="text-emerald-400 bg-slate-950 px-1 py-0.5 rounded">http://localhost:8888/api/gmail/callback</code> or your production Netlify URL.</li>
-                <li>Add environment variables in Netlify or <code className="text-emerald-400 bg-slate-950 px-1 py-0.5 rounded">.env</code>:
+                <li>Set Authorized Redirect URI to: <code className="text-emerald-400 bg-slate-950 px-1 py-0.5 rounded">http://localhost:5173/oauth/callback</code> and <code className="text-emerald-400 bg-slate-950 px-1 py-0.5 rounded">https://&lt;your-project&gt;.vercel.app/oauth/callback</code>.</li>
+                <li>Add environment variables in Vercel (Settings → Environment Variables) or <code className="text-emerald-400 bg-slate-950 px-1 py-0.5 rounded">.env</code>:
                   <pre className="mt-1 p-2 bg-slate-950 rounded text-[11px] text-slate-300 font-mono overflow-x-auto">
 GOOGLE_CLIENT_ID=your-google-client-id
 GOOGLE_CLIENT_SECRET=your-google-client-secret
-GOOGLE_REDIRECT_URI=http://localhost:8888/api/gmail/callback
+GOOGLE_REDIRECT_URI=https://your-project.vercel.app/oauth/callback
                   </pre>
                 </li>
               </ol>

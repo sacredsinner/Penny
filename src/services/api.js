@@ -1,10 +1,14 @@
-const API_BASE = '/api';
+// On the web the API is on the same site ('/api'). The Android APK has no
+// server of its own, so it is built with VITE_API_BASE_URL pointing at the
+// deployed site, e.g. https://your-project.vercel.app
+const API_ORIGIN = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
+export const API_BASE = `${API_ORIGIN}/api`;
 
 function getToken() {
   return localStorage.getItem('penny_token') || '';
 }
 
-async function request(endpoint, options = {}) {
+export async function request(endpoint, options = {}) {
   const token = getToken();
   const headers = {
     'Content-Type': 'application/json',
@@ -44,7 +48,7 @@ export const api = {
   gmail: {
     getStatus: () => request('/gmail/status'),
     getAuthUrl: () => request('/gmail/auth-url'),
-    sendCallbackCode: (code) => request('/gmail/callback', { method: 'POST', body: JSON.stringify({ code }) }),
+    sendCallbackCode: (code, state) => request('/gmail/callback', { method: 'POST', body: JSON.stringify({ code, state }) }),
     saveConfig: (config) => request('/gmail/config', { method: 'POST', body: JSON.stringify(config) }),
     sync: () => request('/gmail/sync', { method: 'POST' }),
     mockSync: () => request('/gmail/mock-sync', { method: 'POST' }),

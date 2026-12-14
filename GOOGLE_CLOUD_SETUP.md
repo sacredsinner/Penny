@@ -58,12 +58,11 @@ Penny connects to Gmail using **Google OAuth 2.0** with strict **read-only acces
 5. Under **Authorized redirect URIs**, click **+ Add URI** and add:
    - For local development:
      ```text
-     http://localhost:8888/api/gmail/callback
-     http://localhost:5173/api/gmail/callback
+     http://localhost:5173/oauth/callback
      ```
-   - For production Netlify deployment:
+   - For production on Vercel:
      ```text
-     https://<your-site-name>.netlify.app/api/gmail/callback
+     https://<your-project>.vercel.app/oauth/callback
      ```
 6. Click **Create**.
 7. Google will display your **Client ID** and **Client Secret**. Copy these values.
@@ -72,18 +71,23 @@ Penny connects to Gmail using **Google OAuth 2.0** with strict **read-only acces
 
 ## 5. Configure Environment Variables
 
-Create a `.env` file in the project root or configure these in **Netlify Site Settings** > **Environment variables**:
+Create a `.env` file in the project root or configure these in your Vercel project under **Settings** > **Environment Variables**:
 
 ```bash
 # Google Cloud OAuth Credentials
 GOOGLE_CLIENT_ID="your-client-id-here.apps.googleusercontent.com"
 GOOGLE_CLIENT_SECRET="GOCSPX-your-client-secret-here"
-GOOGLE_REDIRECT_URI="http://localhost:8888/api/gmail/callback"
+GOOGLE_REDIRECT_URI="http://localhost:5173/oauth/callback"
 
-# Security Secrets (Generate secure random 32-character strings)
-JWT_SECRET="penny-secure-jwt-production-secret-key-32b"
-ENCRYPTION_KEY="penny-aes-256-gcm-encryption-key-32b"
+# Security Secrets — REQUIRED on Vercel (the API refuses to run without them).
+# Generate each one with:  node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+JWT_SECRET="<random 64-character hex string>"
+ENCRYPTION_KEY="<a different random 64-character hex string>"
 ```
+
+> The redirect URI is a page of the web app (`/oauth/callback`), not an API route.
+> After Google signs you in, the app reads the code from that page and sends it to
+> the API together with your Penny login.
 
 ---
 

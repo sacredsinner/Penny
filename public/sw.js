@@ -1,5 +1,5 @@
 // Service Worker for Penny Expense Tracker PWA
-const CACHE_NAME = 'penny-cache-v1';
+const CACHE_NAME = 'penny-cache-v2'; // bump on each release so old files are cleared
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',

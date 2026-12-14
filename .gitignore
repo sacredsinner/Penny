@@ -1,1 +1,15 @@
 node_modules
+
+# Local database (contains users and password hashes)
+.data/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Build output
+dist/
+*.apk
+android/app/build/
+android/.gradle/

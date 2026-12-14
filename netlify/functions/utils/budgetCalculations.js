@@ -74,7 +74,9 @@ export function calculateGoalMetrics(goalData, transactions = []) {
     isUnaffordable,
     monthlyDeficit,
     suggestedLimits,
-    savedCategoryLimits: goalData.categoryLimits || suggestedLimits
+    savedCategoryLimits: (goalData.categoryLimits && Object.keys(goalData.categoryLimits).length > 0)
+      ? goalData.categoryLimits
+      : suggestedLimits
   };
 }
 
@@ -107,6 +109,7 @@ export function aggregateReports(transactions = []) {
         totalTransfers: 0,
         netCashFlow: 0,
         byCategory: {},
+        refundsByCategory: {},
         monthlyTrends: {},
         transactionCount: 0
       };
@@ -137,14 +140,11 @@ export function aggregateReports(transactions = []) {
       rep.totalIncome += amount;
       rep.monthlyTrends[monthKey].income += amount;
     } else if (tx.type === 'refund') {
+      // Refunds are collected separately and subtracted once every transaction
+      // has been counted, so the order transactions arrive in doesn't matter.
       rep.totalRefunds += amount;
-      // Refunds reduce overall expense and category expense
-      rep.totalExpenses = Math.max(0, rep.totalExpenses - amount);
-      if (rep.byCategory[category]) {
-        rep.byCategory[category] = Math.max(0, rep.byCategory[category] - amount);
-      }
+      rep.refundsByCategory[category] = (rep.refundsByCategory[category] || 0) + amount;
       rep.monthlyTrends[monthKey].refunds += amount;
-      rep.monthlyTrends[monthKey].expenses = Math.max(0, rep.monthlyTrends[monthKey].expenses - amount);
     } else if (tx.type === 'transfer') {
       // Transfers are isolated and not counted towards income or expenses
       rep.totalTransfers += amount;
@@ -154,6 +154,16 @@ export function aggregateReports(transactions = []) {
   // Calculate net cash flows and round numbers
   for (const curr of Object.keys(reportsByCurrency)) {
     const rep = reportsByCurrency[curr];
+
+    // Apply refunds now that all expenses are in (never below zero)
+    rep.totalExpenses = Math.max(0, rep.totalExpenses - rep.totalRefunds);
+    for (const [cat, refunded] of Object.entries(rep.refundsByCategory)) {
+      if (rep.byCategory[cat] !== undefined) {
+        rep.byCategory[cat] = Math.max(0, rep.byCategory[cat] - refunded);
+      }
+    }
+    delete rep.refundsByCategory;
+
     rep.totalExpenses = Math.round(rep.totalExpenses * 100) / 100;
     rep.totalIncome = Math.round(rep.totalIncome * 100) / 100;
     rep.totalRefunds = Math.round(rep.totalRefunds * 100) / 100;
@@ -168,12 +178,16 @@ export function aggregateReports(transactions = []) {
     // Sort trends chronologically
     const sortedTrends = Object.values(rep.monthlyTrends)
       .sort((a, b) => a.month.localeCompare(b.month))
-      .map(trend => ({
-        ...trend,
-        expenses: Math.round(trend.expenses * 100) / 100,
-        income: Math.round(trend.income * 100) / 100,
-        net: Math.round((trend.income - trend.expenses) * 100) / 100
-      }));
+      .map(trend => {
+        const expenses = Math.max(0, trend.expenses - trend.refunds);
+        return {
+          ...trend,
+          expenses: Math.round(expenses * 100) / 100,
+          income: Math.round(trend.income * 100) / 100,
+          refunds: Math.round(trend.refunds * 100) / 100,
+          net: Math.round((trend.income - expenses) * 100) / 100
+        };
+      });
 
     rep.monthlyTrends = sortedTrends;
   }

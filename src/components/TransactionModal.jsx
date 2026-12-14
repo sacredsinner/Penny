@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, Check } from 'lucide-react';
+import { todayLocalIso } from '../utils/formatters';
 
 const CATEGORIES = [
   'Groceries',
@@ -20,7 +21,7 @@ export function TransactionModal({ isOpen, onClose, onSave, editingTx, defaultCu
   const [amount, setAmount] = useState('');
   const [currency, setCurrency] = useState(defaultCurrency);
   const [merchant, setMerchant] = useState('');
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(todayLocalIso());
   const [type, setType] = useState('expense');
   const [category, setCategory] = useState('General');
   const [referenceNumber, setReferenceNumber] = useState('');
@@ -32,7 +33,7 @@ export function TransactionModal({ isOpen, onClose, onSave, editingTx, defaultCu
       setAmount(editingTx.amount || '');
       setCurrency(editingTx.currency || defaultCurrency);
       setMerchant(editingTx.merchant || '');
-      setDate(editingTx.date || new Date().toISOString().split('T')[0]);
+      setDate(editingTx.date || todayLocalIso());
       setType(editingTx.type || 'expense');
       setCategory(editingTx.category || 'General');
       setReferenceNumber(editingTx.referenceNumber || '');
@@ -41,7 +42,7 @@ export function TransactionModal({ isOpen, onClose, onSave, editingTx, defaultCu
       setAmount('');
       setCurrency(defaultCurrency);
       setMerchant('');
-      setDate(new Date().toISOString().split('T')[0]);
+      setDate(todayLocalIso());
       setType('expense');
       setCategory('General');
       setReferenceNumber('');

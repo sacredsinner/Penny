@@ -1,6 +1,6 @@
 # Penny — Mobile-Friendly Expense Tracker & Gmail Sync
 
-Penny is a modern, mobile-friendly Progressive Web App (PWA) expense tracker designed for deployment on **Netlify**. It securely imports bank alerts and payment receipts from **Gmail** (using official read-only Google OAuth), categorizes transactions with a transparent rule-based engine, isolates multi-currency spending, generates analytics, and calculates savings goals with automated affordability checks.
+Penny is a modern, mobile-friendly Progressive Web App (PWA) expense tracker designed for deployment on **Vercel**. It securely imports bank alerts and payment receipts from **Gmail** (using official read-only Google OAuth), categorizes transactions with a transparent rule-based engine, isolates multi-currency spending, generates analytics, and calculates savings goals with automated affordability checks.
 
 ---
 
@@ -48,7 +48,7 @@ Penny is a modern, mobile-friendly Progressive Web App (PWA) expense tracker des
 
 ### 5. Technical, Privacy & Security Architecture
 - **Authenticated Accounts:** User authentication with `bcryptjs` password hashing and stateless JWT session tokens.
-- **User Ownership Enforcement:** Every backend Netlify function verifies the JWT and scopes database queries strictly to `req.userId`. Cross-user data leakage is prevented.
+- **User Ownership Enforcement:** The backend API verifies the JWT and scopes database queries strictly to `req.userId`. Cross-user data leakage is prevented.
 - **Token Protection:** OAuth tokens (access and refresh tokens) are encrypted before persisting to storage using **AES-256-GCM**.
 - **Server-Side Credentials:** OAuth client credentials and tokens remain strictly server-side.
 - **Zero Raw Email Retention:** Email bodies are processed in-memory by the rule-based parser and immediately discarded.
@@ -62,7 +62,9 @@ Penny is a modern, mobile-friendly Progressive Web App (PWA) expense tracker des
 ```
 Penny/
 ├── index.html                   # Mobile PWA entry point & meta tags
-├── netlify.toml                 # Netlify build and redirect configuration
+├── vercel.json                  # Vercel build, API routing and SPA fallback
+├── api/
+│   └── index.js                 # Vercel Function entry point (all /api/* routes)
 ├── package.json                 # Dependencies and test scripts
 ├── vite.config.js               # Vite build config + local dev API proxy
 ├── GOOGLE_CLOUD_SETUP.md        # Step-by-step Google OAuth & verification guide
@@ -97,13 +99,15 @@ Penny/
 │       ├── currency.js          # Currency formatting
 │       ├── formatters.js        # Date formatting
 │       └── exportCsv.js         # RFC-4180 CSV exporter
-└── netlify/
+└── netlify/                     # (folder name kept for history — runs on Vercel)
     └── functions/
-        ├── api.js               # Unified Netlify serverless function handler
+        ├── api.js               # Shared API request handler
         ├── utils/
         │   ├── auth.js          # JWT & bcrypt authentication
         │   ├── crypto.js        # AES-256-GCM token encryption
-        │   ├── db.js            # Persistent storage engine with user isolation
+        │   ├── db.js            # Data access with strict user isolation
+        │   ├── storage.js       # Upstash Redis (production) / local JSON file (dev)
+        │   ├── secrets.js       # Required server secrets
         │   ├── gmailParser.js   # Rule-based email transaction parser
         │   ├── googleClient.js  # OAuth2 flow & Gmail REST API client
         │   └── budgetCalculations.js # Goal & report math
@@ -142,7 +146,7 @@ npm test
 ```bash
 npm run dev
 ```
-Open [http://localhost:5173](http://localhost:5173). The Vite development server automatically proxies all `/api/*` endpoints to the Netlify Functions backend handler, allowing you to test everything locally without installing the Netlify CLI!
+Open [http://localhost:5173](http://localhost:5173). The Vite development server serves all `/api/*` endpoints from the same backend handler, storing data in `.data/penny_db.json`, so you can test everything locally without the Vercel CLI or a database.
 
 To log in immediately without registering, click **One-Click Demo Account (Instant Access)** on the login screen.
 
@@ -158,24 +162,36 @@ Creates an optimized production build in the `dist` folder.
 
 To connect live Gmail accounts:
 1. Follow the step-by-step instructions in [GOOGLE_CLOUD_SETUP.md](GOOGLE_CLOUD_SETUP.md).
-2. Configure `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` in your `.env` or Netlify Dashboard.
+2. Configure `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` in your `.env` or the Vercel project's Environment Variables.
 3. In testing mode, add your Gmail account to the **Test Users** list in the Google Cloud Console.
 
 ---
 
-## Deployment to Netlify
+## Deployment to Vercel
 
-Penny is pre-configured for Netlify with `netlify.toml`:
-1. Push your repository to GitHub, GitLab, or Bitbucket.
-2. Link the repository in the Netlify Dashboard.
-3. Configure Build Settings:
-   - **Build command:** `npm run build`
-   - **Publish directory:** `dist`
-   - **Functions directory:** `netlify/functions`
-4. Set Environment Variables under **Site Configuration** > **Environment variables**:
-   - `GOOGLE_CLIENT_ID`
-   - `GOOGLE_CLIENT_SECRET`
-   - `GOOGLE_REDIRECT_URI` (e.g. `https://your-site.netlify.app/api/gmail/callback`)
-   - `JWT_SECRET`
-   - `ENCRYPTION_KEY`
-5. Deploy!
+Penny is pre-configured for Vercel with `vercel.json` (Vite build, one API function, SPA fallback).
+
+1. Push the repository to GitHub.
+2. In Vercel, click **Add New → Project** and import the repository. Vercel detects Vite; leave the build settings as they are.
+3. **Add a database:** in the project, open **Storage**, choose **Upstash for Redis** (free tier is enough to start) and connect it to the project. This adds `KV_REST_API_URL` and `KV_REST_API_TOKEN` automatically.
+4. Under **Settings → Environment Variables** add:
+   - `JWT_SECRET` (required — random string, see `.env.example`)
+   - `ENCRYPTION_KEY` (required — a different random string)
+   - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (only for live Gmail import)
+   - `GOOGLE_REDIRECT_URI` = `https://<your-project>.vercel.app/oauth/callback`
+5. Deploy (or **Redeploy** if the first deploy ran before steps 3–4).
+
+The API refuses to run if `JWT_SECRET`, `ENCRYPTION_KEY` or the database is missing, instead of
+silently losing data. Set `GOOGLE_REDIRECT_URI` explicitly: Vercel preview deployments use
+different addresses, and Google only accepts redirect URIs you have registered.
+
+### Building the Android APK
+
+The APK has no server of its own, so it must be built pointing at your deployed site:
+
+On Windows PowerShell: `$env:VITE_API_BASE_URL="https://<your-project>.vercel.app"; npm run build`
+
+```bash
+VITE_API_BASE_URL=https://<your-project>.vercel.app npm run build
+npx cap sync android
+```

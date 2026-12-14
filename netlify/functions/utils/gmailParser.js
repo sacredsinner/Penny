@@ -23,8 +23,11 @@ const CURRENCY_SYMBOLS = {
   'C$': 'CAD',
   'AU$': 'AUD',
   'CA$': 'CAD',
-  'NZ$': 'NZD'
+  'NZ$': 'NZD',
+  'NRS': 'NPR'
 };
+
+const ISO_CURRENCIES = ['USD', 'EUR', 'GBP', 'AUD', 'CAD', 'NZD', 'INR', 'NPR', 'JPY'];
 
 const CATEGORY_KEYWORDS = [
   { category: 'Groceries', words: ["trader joe's", "trader joe", "whole foods", "safeway", "kroger", "aldi", "walmart grocery", "costco", "supermarket", "grocery", "lidl", "woolworths", "coles", "heb", "sprouts", "wegmans"] },
@@ -138,13 +141,13 @@ function extractTransactionAmountAndCurrency(text) {
   // Match transaction amounts associated with actions
   const actionPatterns = [
     // "spent $24.50" or "charged $120.00" or "purchase of $85.00" or "payment of $15.00" or "debited by $50.00"
-    /(?:spent|charged|debited(?:\s+by)?|purchase(?:\s+of)?|payment(?:\s+of)?|receipt(?:\s+for)?|total(?:\s+paid)?|debit\s+of|amount\s+is|amount:)\s*([$€£₹A-Z]{1,3})?\s*([\d,]+\.\d{2})/i,
+    /(?:spent|charged|debited(?:\s+by)?|purchase(?:\s+of)?|payment(?:\s+of)?|receipt(?:\s+for)?|total(?:\s+paid)?|debit\s+of|amount\s+is|amount:)\s*([$€£₹¥]|[A-Z]{1,3}\$?|[A-Z]{3})?\s*(\d[\d,]*(?:\.\d{1,2})?)/i,
     // "sent $45.00 USD" or "received $150.00 USD"
-    /(?:sent|received|refund(?:\s+of)?|credited(?:\s+with)?|deposit(?:\s+of)?)\s*([$€£₹A-Z]{1,3})?\s*([\d,]+\.\d{2})/i,
+    /(?:sent|received|refund(?:\s+of)?|credited(?:\s+with)?|deposit(?:\s+of)?)\s*([$€£₹¥]|[A-Z]{1,3}\$?|[A-Z]{3})?\s*(\d[\d,]*(?:\.\d{1,2})?)/i,
     // "$24.99 at TRADER JOE'S"
-    /([$€£₹A-Z]{1,3})\s*([\d,]+\.\d{2})\s+(?:at|to|from)\s+[A-Za-z0-9]/i,
+    /([$€£₹¥]|[A-Z]{1,3}\$?)\s*(\d[\d,]*(?:\.\d{1,2})?)\s+(?:at|to|from)\s+[A-Za-z0-9]/i,
     // "12.99 USD to Spotify"
-    /([\d,]+\.\d{2})\s*(USD|EUR|GBP|AUD|CAD)\s+(?:to|at|from)\b/i
+    /(\d[\d,]*(?:\.\d{1,2})?)\s*(USD|EUR|GBP|AUD|CAD|NZD|INR|NPR|JPY)\s+(?:to|at|from)\b/i
   ];
 
   for (const pattern of actionPatterns) {
@@ -153,7 +156,7 @@ function extractTransactionAmountAndCurrency(text) {
       let rawCurrency = null;
       let rawAmount = null;
 
-      if (pattern.source.includes('(USD|EUR|GBP|AUD|CAD)')) {
+      if (pattern.source.includes('(USD|EUR|GBP|AUD|CAD|NZD|INR|NPR|JPY)')) {
         rawAmount = match[1];
         rawCurrency = match[2];
       } else {
@@ -165,17 +168,25 @@ function extractTransactionAmountAndCurrency(text) {
       if (isNaN(amount) || amount <= 0) continue;
 
       let currency = 'USD';
+      let currencyKnown = false;
       if (rawCurrency) {
         rawCurrency = rawCurrency.trim();
-        if (CURRENCY_SYMBOLS[rawCurrency]) {
-          currency = CURRENCY_SYMBOLS[rawCurrency];
-        } else if (rawCurrency.length === 3) {
-          currency = rawCurrency.toUpperCase();
+        const upper = rawCurrency.toUpperCase();
+        if (CURRENCY_SYMBOLS[rawCurrency] || CURRENCY_SYMBOLS[upper]) {
+          currency = CURRENCY_SYMBOLS[rawCurrency] || CURRENCY_SYMBOLS[upper];
+          currencyKnown = true;
+        } else if (ISO_CURRENCIES.includes(upper)) {
+          currency = upper;
+          currencyKnown = true;
         }
       }
 
-      // Check if text specifies USD/EUR/GBP explicitly right after amount
-      const currencyAfter = sanitized.slice(match.index, match.index + 50).match(/\b(USD|EUR|GBP|AUD|CAD|INR)\b/i);
+      // Check if text specifies the currency code explicitly right after the amount
+      const currencyAfter = sanitized.slice(match.index, match.index + 50).match(/\b(USD|EUR|GBP|AUD|CAD|NZD|INR|NPR|JPY)\b/i);
+      if (currencyAfter) currencyKnown = true;
+
+      // A whole number with no currency next to it ("charged 3 times") is not an amount
+      if (!currencyKnown && !rawAmount.includes('.')) continue;
       if (currencyAfter) {
         currency = currencyAfter[1].toUpperCase();
       }
@@ -299,18 +310,31 @@ function extractDate(text, messageDate) {
     /\b(\d{4})-(\d{2})-(\d{2})\b/
   ];
 
-  for (const pattern of datePatterns) {
-    const match = text.match(pattern);
-    if (match) {
-      try {
-        const parsed = new Date(match[0]);
-        if (!isNaN(parsed.getTime())) {
-          return parsed.toISOString().split('T')[0];
-        }
-      } catch {
-        // continue
-      }
+  // Build the YYYY-MM-DD string straight from the matched numbers. Going through
+  // new Date(...).toISOString() shifts the day in timezones east of UTC.
+  const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  const toIso = (y, m, d) => {
+    const year = Number(y), month = Number(m), day = Number(d);
+    if (!year || month < 1 || month > 12 || day < 1 || day > 31) return null;
+    const check = new Date(Date.UTC(year, month - 1, day));
+    if (check.getUTCMonth() !== month - 1) return null; // e.g. Feb 31
+    return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  };
+
+  for (let i = 0; i < datePatterns.length; i++) {
+    const match = text.match(datePatterns[i]);
+    if (!match) continue;
+    let iso = null;
+    if (i === 0) {
+      iso = toIso(match[3], MONTHS.indexOf(match[1].slice(0, 3).toLowerCase()) + 1, match[2]);
+    } else if (i === 1) {
+      // Numeric dates: US order (MM/DD/YYYY) unless the first number can't be a month
+      const a = Number(match[1]), b = Number(match[2]);
+      iso = a > 12 ? toIso(match[3], b, a) : toIso(match[3], a, b);
+    } else {
+      iso = toIso(match[1], match[2], match[3]);
     }
+    if (iso) return iso;
   }
 
   if (messageDate) {

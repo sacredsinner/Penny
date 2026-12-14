@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 import { formatMoney } from '../utils/currency';
+import { parseLocalDate } from '../utils/formatters';
 import {
   Target,
   AlertTriangle,
@@ -39,7 +40,7 @@ export function GoalsPage({ goal, onSaveGoal, loading }) {
 
   // Client-side dynamic preview calculations as user adjusts inputs
   const now = new Date();
-  const targetDate = deadline ? new Date(deadline) : null;
+  const targetDate = deadline ? parseLocalDate(deadline) : null;
   let monthsRemaining = 1;
   if (targetDate && !isNaN(targetDate.getTime())) {
     const diffMonths = (targetDate.getFullYear() - now.getFullYear()) * 12 + (targetDate.getMonth() - now.getMonth());
@@ -107,7 +108,7 @@ export function GoalsPage({ goal, onSaveGoal, loading }) {
             <span>Warning: Goal is Unaffordable with Current Income</span>
           </div>
           <p className="text-xs leading-relaxed text-rose-200">
-            To reach <strong className="text-white">{formatMoney(savingsTarget, activeCurrency)}</strong> by {deadline ? new Date(deadline).toLocaleDateString() : 'your deadline'}, you need to save <strong className="text-white">{formatMoney(monthlySavingsNeeded, activeCurrency)}/month</strong>. However, your discretionary income after essential expenses is only <strong className="text-white">{formatMoney(baselineDiscretionary, activeCurrency)}/month</strong>.
+            To reach <strong className="text-white">{formatMoney(savingsTarget, activeCurrency)}</strong> by {deadline ? parseLocalDate(deadline).toLocaleDateString() : 'your deadline'}, you need to save <strong className="text-white">{formatMoney(monthlySavingsNeeded, activeCurrency)}/month</strong>. However, your discretionary income after essential expenses is only <strong className="text-white">{formatMoney(baselineDiscretionary, activeCurrency)}/month</strong>.
           </p>
           <div className="p-2.5 rounded-xl bg-slate-950/40 text-xs font-semibold text-rose-300">
             Monthly Deficit: <span className="text-white font-mono text-sm">{formatMoney(monthlyDeficit, activeCurrency)}</span> / month.

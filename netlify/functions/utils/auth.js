@@ -1,8 +1,8 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { findUserById, findUserByEmail, createUser } from './db.js';
+import { findUserById } from './db.js';
+import { getJwtSecret } from './secrets.js';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'penny-secure-jwt-secret-key-1234567890';
 const SALT_ROUNDS = 10;
 
 export async function hashPassword(plainPassword) {
@@ -19,16 +19,38 @@ export function generateToken(user) {
       userId: user.id,
       email: user.email
     },
-    JWT_SECRET,
+    getJwtSecret(),
     { expiresIn: '30d' }
   );
 }
 
 export function verifyToken(token) {
   try {
-    return jwt.verify(token, JWT_SECRET);
+    const decoded = jwt.verify(token, getJwtSecret());
+    // OAuth state tokens are signed with the same secret; never accept them as a login
+    if (decoded && decoded.purpose) return null;
+    return decoded;
   } catch (err) {
+    if (err.message && err.message.startsWith('Server misconfigured')) throw err;
     return null;
+  }
+}
+
+/**
+ * Signed, short-lived OAuth "state" value that ties a Google consent screen
+ * to the Penny user who started it (prevents connecting someone else's Gmail).
+ */
+export function createOAuthState(userId) {
+  return jwt.sign({ purpose: 'gmail_oauth', uid: userId }, getJwtSecret(), { expiresIn: '15m' });
+}
+
+export function verifyOAuthState(state, userId) {
+  if (!state) return false;
+  try {
+    const decoded = jwt.verify(state, getJwtSecret());
+    return decoded.purpose === 'gmail_oauth' && decoded.uid === userId;
+  } catch {
+    return false;
   }
 }
 
@@ -36,7 +58,7 @@ export function verifyToken(token) {
  * Authenticates request based on Authorization header.
  * Enforces user ownership and validity.
  */
-export function authenticateRequest(headers) {
+export async function authenticateRequest(headers) {
   const authHeader = headers.authorization || headers.Authorization;
   if (!authHeader) {
     return { user: null, error: 'Missing Authorization header' };
@@ -53,7 +75,7 @@ export function authenticateRequest(headers) {
     return { user: null, error: 'Invalid or expired authentication token' };
   }
 
-  const user = findUserById(decoded.userId);
+  const user = await findUserById(decoded.userId);
   if (!user) {
     return { user: null, error: 'User account not found' };
   }

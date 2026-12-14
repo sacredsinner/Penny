@@ -1,6 +1,8 @@
 /**
  * Exports transactions to RFC-4180 compliant CSV and triggers browser download
  */
+import { todayLocalIso } from './formatters';
+
 export function exportTransactionsToCsv(transactions = []) {
   if (!transactions || transactions.length === 0) {
     alert('No transactions to export.');
@@ -45,7 +47,7 @@ export function exportTransactionsToCsv(transactions = []) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.setAttribute('href', url);
-  const dateStr = new Date().toISOString().split('T')[0];
+  const dateStr = todayLocalIso();
   link.setAttribute('download', `penny-transactions-${dateStr}.csv`);
   document.body.appendChild(link);
   link.click();

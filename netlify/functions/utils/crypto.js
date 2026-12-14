@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { getEncryptionSecret } from './secrets.js';
 
 const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 16;
@@ -6,7 +7,7 @@ const AUTH_TAG_LENGTH = 16;
 
 // Derive a 32-byte key from ENCRYPTION_KEY or JWT_SECRET
 function getKey() {
-  const secret = process.env.ENCRYPTION_KEY || process.env.JWT_SECRET || 'penny-secure-fallback-encryption-key-32b';
+  const secret = getEncryptionSecret();
   return crypto.createHash('sha256').update(String(secret)).digest();
 }
 
