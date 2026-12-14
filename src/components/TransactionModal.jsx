@@ -17,7 +17,7 @@ const CATEGORIES = [
   'General'
 ];
 
-export function TransactionModal({ isOpen, onClose, onSave, editingTx, defaultCurrency = 'USD' }) {
+export function TransactionModal({ isOpen, onClose, onSave, editingTx, defaultCurrency = 'NPR' }) {
   const [amount, setAmount] = useState('');
   const [currency, setCurrency] = useState(defaultCurrency);
   const [merchant, setMerchant] = useState('');
@@ -140,6 +140,7 @@ export function TransactionModal({ isOpen, onClose, onSave, editingTx, defaultCu
                 onChange={(e) => setCurrency(e.target.value)}
                 className="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2.5 text-xs font-semibold text-slate-200 focus:outline-none focus:border-emerald-500"
               >
+                <option value="NPR">NPR (Rs)</option>
                 <option value="USD">USD ($)</option>
                 <option value="EUR">EUR (€)</option>
                 <option value="GBP">GBP (£)</option>

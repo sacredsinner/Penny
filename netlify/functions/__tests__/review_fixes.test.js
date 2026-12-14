@@ -2,9 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import jwt from 'jsonwebtoken';
 import { handler } from '../api.js';
-import { parseEmailToTransaction } from '../utils/gmailParser.js';
 import { aggregateReports, calculateGoalMetrics } from '../utils/budgetCalculations.js';
-import { extractBodyText, getRedirectUri } from '../utils/googleClient.js';
 
 async function call(method, path, { body, token, query } = {}) {
   const res = await handler({
@@ -75,31 +73,6 @@ test('tokens signed with the old hard-coded secret are rejected', async () => {
   assert.equal(res.status, 401);
 });
 
-test('Gmail callback requires a state value issued to the same user', async () => {
-  const a = await newUser('oauth_a');
-  const b = await newUser('oauth_b');
-  const noState = await call('POST', '/api/gmail/callback', { token: a.token, body: { code: 'abc' } });
-  assert.equal(noState.status, 400);
-
-  // A state created for user B (or forged) must not work for user A
-  const { createOAuthState } = await import('../utils/auth.js');
-  const otherState = createOAuthState(b.user.id);
-  const wrongUser = await call('POST', '/api/gmail/callback', { token: a.token, body: { code: 'abc', state: otherState } });
-  assert.equal(wrongUser.status, 400);
-
-  // An OAuth state token can never be used as a login token
-  const asLogin = await call('GET', '/api/auth/me', { token: createOAuthState(a.user.id) });
-  assert.equal(asLogin.status, 401);
-});
-
-test('redirect URI points at the web app, not the API', () => {
-  const saved = process.env.GOOGLE_REDIRECT_URI;
-  delete process.env.GOOGLE_REDIRECT_URI;
-  assert.equal(getRedirectUri('penny.netlify.app'), 'https://penny.netlify.app/oauth/callback');
-  assert.equal(getRedirectUri('localhost:5173'), 'http://localhost:5173/oauth/callback');
-  if (saved !== undefined) process.env.GOOGLE_REDIRECT_URI = saved;
-});
-
 test('refunds are subtracted regardless of transaction order', () => {
   const expense = { type: 'expense', amount: 50, currency: 'USD', category: 'Shopping', date: '2026-11-01', status: 'confirmed' };
   const refund = { type: 'refund', amount: 50, currency: 'USD', category: 'Shopping', date: '2026-11-05', status: 'confirmed' };
@@ -119,36 +92,35 @@ test('saved category limits fall back to suggestions when none are saved', () =>
   assert.deepEqual(custom.savedCategoryLimits, { Groceries: 400 });
 });
 
-test('dates in emails are not shifted by timezone and handle day-first dates', () => {
-  const tx = parseEmailToTransaction({ id: 'd1', sender: 'alerts@chase.com', subject: 'Card used', body: 'You spent $12.00 at CAFE on Nov 3, 2026. Ref #ABC12345', date: '2026-11-04T00:00:00Z' });
-  assert.equal(tx.date, '2026-11-03');
-  const dayFirst = parseEmailToTransaction({ id: 'd2', sender: 'alerts@bank.com', subject: 'Debit', body: 'You spent $9.50 at SHOP on 25/11/2026. Ref #XYZ98765', date: '2026-11-26T00:00:00Z' });
-  assert.equal(dayFirst.date, '2026-11-25');
+test('SMS settings: sources can be switched off and custom sender IDs added', async () => {
+  const u = await newUser('smscfg');
+  const saved = await call('POST', '/api/sms/config', { token: u.token, body: { enabledSources: ['ESEWA', 'BOGUS'], customSenders: ['NABIL', ' '] } });
+  assert.equal(saved.status, 200);
+  assert.deepEqual(saved.data.smsConfig.enabledSources, ['ESEWA']);
+  assert.deepEqual(saved.data.smsConfig.customSenders, ['NABIL']);
+
+  const me = await call('GET', '/api/auth/me', { token: u.token });
+  assert.deepEqual(me.data.user.smsConfig.enabledSources, ['ESEWA']);
+
+  // Only eSewa and the custom sender are imported; MBL and a personal number are skipped
+  const sync = await call('POST', '/api/sms/sync', { token: u.token, body: { messages: [
+    { id: 1, sender: 'eSewa', body: 'You have successfully paid Rs. 500.00 for NTC Topup. Txn ID: 0EF67890.', localDate: '2026-12-14' },
+    { id: 2, sender: 'MBL_ALERT', body: 'Your A/C 01XX has been debited by NPR 1,500.00 for Daraz. -MBL', localDate: '2026-12-14' },
+    { id: 3, sender: 'NABIL_ALERT', body: 'Your A/C has been debited by NPR 700.00 for Pathao. -NABIL', localDate: '2026-12-14' },
+    { id: 4, sender: '+9779800000000', body: 'Sent you Rs 500 for dinner', localDate: '2026-12-14' }
+  ] } });
+  assert.equal(sync.status, 200);
+  assert.equal(sync.data.imported, 2);
+  assert.equal(sync.data.skippedOtherSenders, 2);
+
+  const list = (await call('GET', '/api/transactions', { token: u.token })).data.transactions;
+  assert.deepEqual(list.map(t => t.smsSource).sort(), ['CUSTOM', 'ESEWA']);
+
+  // Same messages again: nothing new
+  const again = await call('POST', '/api/sms/sync', { token: u.token, body: { messages: [
+    { id: 1, sender: 'eSewa', body: 'You have successfully paid Rs. 500.00 for NTC Topup. Txn ID: 0EF67890.', localDate: '2026-12-14' }
+  ] } });
+  assert.equal(again.data.imported, 0);
+  assert.equal(again.data.alreadyImported, 1);
 });
 
-test('amounts without decimals and NPR/AUD amounts are parsed', () => {
-  const npr = parseEmailToTransaction({ id: 'n1', sender: 'NABIL', subject: 'SMS', body: 'Your A/C XX123 has been debited by NPR 1,500 at DARAZ on 2026-11-10. Ref #NB001234' });
-  assert.equal(npr.amount, 1500);
-  assert.equal(npr.currency, 'NPR');
-
-  const aud = parseEmailToTransaction({ id: 'a1', sender: 'CommBank', subject: 'Purchase', body: 'You spent A$42.80 at WOOLWORTHS on 2026-11-11. Ref #CB998877' });
-  assert.equal(aud.amount, 42.8);
-  assert.equal(aud.currency, 'AUD');
-
-  const noisy = parseEmailToTransaction({ id: 'x1', sender: 'shop@store.com', subject: 'Update', body: 'Your card was charged 3 times this month. See statement.' });
-  assert.equal(noisy, null, 'a bare count is not an amount');
-});
-
-test('Gmail body text is found in nested multipart and HTML-only emails', () => {
-  const b64 = (t) => Buffer.from(t).toString('base64url');
-  const nested = {
-    mimeType: 'multipart/mixed',
-    parts: [{ mimeType: 'multipart/alternative', parts: [
-      { mimeType: 'text/plain', body: { data: b64('You spent $5.00 at CAFE') } },
-      { mimeType: 'text/html', body: { data: b64('<p>html</p>') } }
-    ] }]
-  };
-  assert.match(extractBodyText(nested), /You spent \$5\.00/);
-  const htmlOnly = { mimeType: 'text/html', body: { data: b64('<div>Total paid: <b>$19.99</b>&nbsp;to Netflix</div>') } };
-  assert.match(extractBodyText(htmlOnly), /Total paid: \$19\.99 to Netflix/);
-});

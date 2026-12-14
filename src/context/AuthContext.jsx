@@ -7,7 +7,7 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(() => localStorage.getItem('penny_token'));
   const [loading, setLoading] = useState(true);
-  const [activeCurrency, setActiveCurrency] = useState('USD');
+  const [activeCurrency, setActiveCurrency] = useState('NPR');
 
   useEffect(() => {
     async function loadUser() {

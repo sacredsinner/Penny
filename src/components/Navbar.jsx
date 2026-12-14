@@ -1,11 +1,9 @@
 import React from 'react';
 import { useAuth } from '../context/AuthContext';
-import { RefreshCw, Mail, LogOut, Wallet, ShieldAlert, Sparkles, MessageSquare } from 'lucide-react';
+import { LogOut, MessageSquare } from 'lucide-react';
 
-export function Navbar({ onOpenGmailModal, onOpenSmsModal, onOpenDemoSync, hasDemoData, syncing }) {
+export function Navbar({ onOpenSmsModal }) {
   const { user, logout, activeCurrency, setActiveCurrency } = useAuth();
-
-  const isConnected = user?.gmailConfig?.isConnected;
 
   return (
     <header className="sticky top-0 z-30 glass-panel border-b border-slate-800/80 px-4 py-3">
@@ -22,7 +20,7 @@ export function Navbar({ onOpenGmailModal, onOpenSmsModal, onOpenDemoSync, hasDe
                 PWA
               </span>
             </div>
-            <p className="text-[11px] text-slate-400 hidden sm:block">Smart Expense & Gmail Sync</p>
+            <p className="text-[11px] text-slate-400 hidden sm:block">Expenses from your bank & wallet SMS</p>
           </div>
         </div>
 
@@ -35,6 +33,7 @@ export function Navbar({ onOpenGmailModal, onOpenSmsModal, onOpenDemoSync, hasDe
             className="bg-slate-900 border border-slate-700/80 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-200 focus:outline-none focus:border-emerald-500 transition-colors"
             title="Active currency for reports and lists"
           >
+            <option value="NPR">NPR (Rs)</option>
             <option value="USD">USD ($)</option>
             <option value="EUR">EUR (€)</option>
             <option value="GBP">GBP (£)</option>
@@ -49,26 +48,8 @@ export function Navbar({ onOpenGmailModal, onOpenSmsModal, onOpenDemoSync, hasDe
             title="Import transactions from SMS"
           >
             <MessageSquare className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">SMS Import</span>
+            <span className="hidden sm:inline">Import SMS</span>
             <span className="sm:hidden">SMS</span>
-          </button>
-
-          {/* Gmail Status / Sync Button */}
-          <button
-            onClick={onOpenGmailModal}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-              isConnected
-                ? 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700'
-            }`}
-          >
-            <Mail className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">
-              {isConnected ? 'Gmail Synced' : 'Connect Gmail'}
-            </span>
-            <span className="sm:hidden">
-              {isConnected ? 'Synced' : 'Gmail'}
-            </span>
           </button>
 
           {/* User & Logout */}

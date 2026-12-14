@@ -18,113 +18,79 @@ import {
   hashPassword,
   verifyPassword,
   generateToken,
-  authenticateRequest,
-  createOAuthState,
-  verifyOAuthState
+  authenticateRequest
 } from './utils/auth.js';
-import {
-  encryptData,
-  decryptData
-} from './utils/crypto.js';
-import {
-  parseEmailToTransaction,
-  suggestCategory
-} from './utils/gmailParser.js';
-import {
-  isGoogleOAuthConfigured,
-  getAuthorizationUrl,
-  exchangeCodeForTokens,
-  refreshAccessToken,
-  revokeToken,
-  searchAndFetchGmailMessages
-} from './utils/googleClient.js';
+import { parseSmsToTransaction, suggestCategory } from './utils/smsParser.js';
+import { normaliseSmsConfig, matchSmsSource } from './utils/smsSources.js';
 import {
   calculateGoalMetrics,
   aggregateReports
 } from './utils/budgetCalculations.js';
-import { getJwtSecret, getEncryptionSecret } from './utils/secrets.js';
+import { getJwtSecret } from './utils/secrets.js';
 
-// Realistic mock email samples for Demo Mode (clearly labeled Demo Data)
-const SAMPLE_MOCK_EMAILS = [
-  {
-    id: 'mock_chase_01',
-    sender: 'no-reply@alertspbx.chase.com',
-    subject: 'Your debit card was used for $48.25 at TRADER JOE\'S',
-    body: 'Account ending in 4102. Your debit card was used for $48.25 at TRADER JOE\'S on Nov 3, 2026. Ref #CH-8829103. Note: Available Balance: $3,210.45.',
-    date: '2026-11-03T14:20:00Z'
-  },
-  {
-    id: 'mock_paypal_01',
-    sender: 'service@paypal.com',
-    subject: 'Receipt for your payment of $14.99 USD to Spotify',
-    body: 'You sent a payment of $14.99 USD to Spotify AB. Transaction ID: 8PJ902341829. Payment method: PayPal balance. Balance remaining: $120.00.',
-    date: '2026-11-02T08:15:00Z'
-  },
-  {
-    id: 'mock_stripe_01',
-    sender: 'receipts@stripe.com',
-    subject: 'Receipt from GitHub for $10.00',
-    body: 'Receipt #GH-100293. Amount paid: $10.00 USD. Paid with Visa ending in 4102 to GitHub Copilot Subscription.',
-    date: '2026-11-01T12:00:00Z'
-  },
-  {
-    id: 'mock_apple_01',
-    sender: 'no_reply@email.apple.com',
-    subject: 'Your receipt from Apple for $2.99',
-    body: 'Your receipt from Apple: $2.99 for iCloud+ 200GB Storage Plan. Order ID: MN998231. Billed to card ending in 4102.',
-    date: '2026-10-30T10:45:00Z'
-  },
-  {
-    id: 'mock_chase_salary',
-    sender: 'no-reply@alertspbx.chase.com',
-    subject: 'Direct deposit of $3,500.00 credited to checking',
-    body: 'Direct deposit of $3,500.00 from ACME TECH CORP was credited to your checking account on Oct 30, 2026. Ref #PAYROLL-99201.',
-    date: '2026-10-30T06:00:00Z'
-  },
-  {
-    id: 'mock_refund_01',
-    sender: 'service@paypal.com',
-    subject: 'Refund from Target Stores for $34.50 USD',
-    body: 'Target Stores has issued a refund of $34.50 USD to your account for Order #TGT-44910. Transaction ID: REF-990214.',
-    date: '2026-10-28T16:10:00Z'
-  },
-  {
-    id: 'mock_transfer_01',
-    sender: 'alerts@chase.com',
-    subject: 'Transfer of $500.00 to Savings Account',
-    body: 'Automatic internal transfer of $500.00 between your accounts was completed on Oct 25, 2026. Ref #TRF-11029.',
-    date: '2026-10-25T11:00:00Z'
-  },
-  {
-    id: 'mock_ambiguous_01',
-    sender: 'alerts@bank.com',
-    subject: 'Card Debit Alert',
-    body: 'A debit of $32.00 was recorded on your card. Location: POS DEBIT 99401. Ref: 48190.',
-    date: '2026-10-24T18:30:00Z'
-  },
-  // Items that MUST be ignored by rule-based parser:
-  {
-    id: 'mock_otp_01',
-    sender: 'security@chase.com',
-    subject: 'Your one-time security code is 849201',
-    body: 'Use code 849201 to verify your identity. Do not share this code with anyone.',
-    date: '2026-11-04T09:00:00Z'
-  },
-  {
-    id: 'mock_declined_01',
-    sender: 'alerts@wellsfargo.com',
-    subject: 'Transaction Declined at Best Buy',
-    body: 'A transaction of $499.00 was declined because insufficient funds were available on your card.',
-    date: '2026-11-04T10:00:00Z'
-  },
-  {
-    id: 'mock_hold_01',
-    sender: 'alerts@chase.com',
-    subject: 'Pre-authorization hold at Shell Gas',
-    body: 'A temporary hold of $1.00 was placed on your card at Shell Gas Station.',
-    date: '2026-11-04T11:00:00Z'
-  }
+// Sample SMS alerts for Demo Mode (imported with source "demo" and clearly labelled)
+const SAMPLE_SMS = [
+  { id: 'demo_mbl_1', sender: 'MBL_ALERT', daysAgo: 0, body: 'Dear Customer, Your A/C 01XXXXXX0012 has been debited by NPR 1,500.00 for Bhatbhateni Super Store. Avl Bal: NPR 25,340.50. -MBL' },
+  { id: 'demo_mbl_2', sender: 'MBL_ALERT', daysAgo: 1, body: 'Dear Customer, Your A/C 01XXXXXX0012 has been debited by NPR 2,000.00 for eSewa Load. Avl Bal: NPR 26,840.50. Never share your OTP/MPIN. -MBL' },
+  { id: 'demo_mbl_3', sender: 'MBL_ALERT', daysAgo: 14, body: 'Dear Customer, Your A/C 01XXXXXX0012 has been credited by NPR 45,000.00. Remarks: SALARY. Avl Bal NPR 70,340.50 -MBL' },
+  { id: 'demo_esewa_1', sender: 'eSewa', daysAgo: 1, body: 'Dear Customer, NPR 2,000.00 has been loaded to your eSewa account from Machhapuchchhre Bank. Txn ID: 0DEMO12345.' },
+  { id: 'demo_esewa_2', sender: 'eSewa', daysAgo: 1, body: 'You have successfully paid Rs. 500.00 for NTC Topup (98XXXXXXXX). Txn ID: 0DEMO67890. Balance: Rs. 1,500.00 - eSewa' },
+  { id: 'demo_esewa_3', sender: 'eSewa', daysAgo: 2, body: 'You have successfully paid Rs. 1,850.00 for NEA Electricity Bill. Txn ID: 0DEMO24680. Balance: Rs. 3,500.00 - eSewa' },
+  { id: 'demo_khalti_1', sender: 'KHALTI', daysAgo: 0, body: 'Rs. 650 has been paid to Foodmandu via Khalti. Ref: 77DEMO345' },
+  { id: 'demo_khalti_2', sender: 'KHALTI', daysAgo: 3, body: 'You have sent Rs 300 to Sita Sharma (98XXXXXXXX). Remarks: Lunch. Txn ID: KHDEMO5678. -Khalti' },
+  // These must be ignored by the parser:
+  { id: 'demo_otp', sender: 'MBL_ALERT', daysAgo: 0, body: 'Your OTP for MBL M-Smart login is 482910. Do not share it with anyone.' },
+  { id: 'demo_failed', sender: 'MBL_ALERT', daysAgo: 0, body: 'Dear Customer, your fund transfer of NPR 5,000.00 has failed. -MBL' },
+  { id: 'demo_promo', sender: 'eSewa', daysAgo: 0, body: 'eSewa: Get up to 20% cashback on NEA bill payment this Dashain! Hurry.' },
+  { id: 'demo_balance', sender: 'KHALTI', daysAgo: 0, body: 'Your Khalti balance is Rs 1,250.50.' }
 ];
+
+function publicUser(user) {
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    smsConfig: normaliseSmsConfig(user.smsConfig)
+  };
+}
+
+/**
+ * Parses SMS messages, keeping only those from the user's enabled sources,
+ * and saves new transactions. Returns counts for the UI.
+ */
+async function importSms(user, messages, { source = 'sms' } = {}) {
+  const config = normaliseSmsConfig(user.smsConfig);
+  const parsed = [];
+  let skippedSender = 0;
+  let ignored = 0;
+
+  for (const sms of messages.slice(0, 1000)) {
+    const smsSource = matchSmsSource(sms.sender, config);
+    if (!smsSource) { skippedSender++; continue; }
+    const tx = parseSmsToTransaction({
+      id: sms.id,
+      sender: String(sms.sender || '').slice(0, 60),
+      body: String(sms.body || '').slice(0, 2000),
+      date: sms.date,
+      localDate: sms.localDate
+    }, { source: smsSource });
+    if (!tx) { ignored++; continue; }
+    tx.source = source;
+    parsed.push(tx);
+  }
+
+  const imported = await batchCreateTransactions(user.id, parsed);
+  await updateUser(user.id, { smsConfig: { ...config, lastSync: new Date().toISOString() } });
+
+  return {
+    scanned: messages.length,
+    fromYourSources: messages.length - skippedSender,
+    imported: imported.length,
+    alreadyImported: parsed.length - imported.length,
+    ignored,
+    skippedOtherSenders: skippedSender
+  };
+}
 
 function jsonResponse(statusCode, data) {
   return {
@@ -170,13 +136,9 @@ export async function handler(event, context) {
   }
   const query = event.queryStringParameters || {};
 
-  // Host header for OAuth redirects
-  const host = headers.host || headers.Host || 'localhost:8888';
-
   try {
     // Fail fast (before writing anything) if the server secrets are missing
     getJwtSecret();
-    getEncryptionSecret();
 
     // ==========================================
     // PUBLIC AUTH ROUTES
@@ -202,16 +164,7 @@ export async function handler(event, context) {
 
       return jsonResponse(201, {
         token,
-        user: {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-          gmailConfig: {
-            isConnected: user.gmailConfig?.isConnected || false,
-            email: user.gmailConfig?.email || null,
-            lastSync: user.gmailConfig?.lastSync || null
-          }
-        }
+        user: publicUser(user)
       });
     }
 
@@ -234,16 +187,7 @@ export async function handler(event, context) {
       const token = generateToken(user);
       return jsonResponse(200, {
         token,
-        user: {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-          gmailConfig: {
-            isConnected: user.gmailConfig?.isConnected || false,
-            email: user.gmailConfig?.email || null,
-            lastSync: user.gmailConfig?.lastSync || null
-          }
-        }
+        user: publicUser(user)
       });
     }
 
@@ -260,290 +204,59 @@ export async function handler(event, context) {
     // GET /api/auth/me
     if (method === 'GET' && path === '/api/auth/me') {
       return jsonResponse(200, {
-        user: {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-          gmailConfig: {
-            isConnected: user.gmailConfig?.isConnected || false,
-            email: user.gmailConfig?.email || null,
-            lastSync: user.gmailConfig?.lastSync || null,
-            senders: user.gmailConfig?.senders || [],
-            label: user.gmailConfig?.label || 'INBOX',
-            dateRange: user.gmailConfig?.dateRange || '30d'
-          }
-        }
+        user: publicUser(user)
       });
     }
 
     // ==========================================
-    // GMAIL INTEGRATION ROUTES
+    // SMS IMPORT ROUTES
     // ==========================================
 
-    // GET /api/gmail/status
-    if (method === 'GET' && path === '/api/gmail/status') {
-      const isOAuthConfigured = isGoogleOAuthConfigured();
-      return jsonResponse(200, {
-        oauthConfigured: isOAuthConfigured,
-        isConnected: Boolean(user.gmailConfig?.isConnected),
-        connectedEmail: user.gmailConfig?.email || null,
-        lastSync: user.gmailConfig?.lastSync || null,
-        senders: user.gmailConfig?.senders || [],
-        label: user.gmailConfig?.label || 'INBOX',
-        dateRange: user.gmailConfig?.dateRange || '30d',
-        setupDocumentation: {
-          docsUrl: '/GOOGLE_CLOUD_SETUP.md',
-          notes: 'Google Cloud OAuth credentials must be set in GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET. Testing users must be whitelisted in Google Cloud Console while app is Unverified.'
-        }
+    // GET /api/sms/config
+    if (method === 'GET' && path === '/api/sms/config') {
+      return jsonResponse(200, { smsConfig: normaliseSmsConfig(user.smsConfig) });
+    }
+
+    // POST /api/sms/config  { enabledSources: ['MBL','ESEWA','KHALTI'], customSenders: [], autoImport }
+    if (method === 'POST' && path === '/api/sms/config') {
+      const current = normaliseSmsConfig(user.smsConfig);
+      const next = normaliseSmsConfig({
+        ...current,
+        enabledSources: body.enabledSources ?? current.enabledSources,
+        customSenders: body.customSenders ?? current.customSenders,
+        autoImport: body.autoImport ?? current.autoImport
       });
+      await updateUser(user.id, { smsConfig: next });
+      return jsonResponse(200, { success: true, smsConfig: next });
     }
 
-    // GET /api/gmail/auth-url
-    if (method === 'GET' && path === '/api/gmail/auth-url') {
-      if (!isGoogleOAuthConfigured()) {
-        return jsonResponse(400, {
-          error: 'Google Cloud credentials are not configured.',
-          configured: false,
-          instructions: 'Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in your Vercel project (Settings → Environment Variables), then redeploy.'
-        });
-      }
-
-      try {
-        const authUrl = getAuthorizationUrl(createOAuthState(user.id), host);
-        return jsonResponse(200, { authUrl });
-      } catch (err) {
-        return jsonResponse(500, { error: err.message });
-      }
-    }
-
-    // POST /api/gmail/callback
-    if (method === 'POST' && path === '/api/gmail/callback') {
-      const { code, state } = body;
-      if (!code) {
-        return jsonResponse(400, { error: 'Authorization code is required' });
-      }
-      if (!verifyOAuthState(state, user.id)) {
-        return jsonResponse(400, { error: 'This Google sign-in link was not started from your account or has expired. Please click Connect Gmail again.' });
-      }
-
-      try {
-        const tokens = await exchangeCodeForTokens(code, host);
-        // Encrypt tokens before storing
-        const encryptedTokens = encryptData({
-          accessToken: tokens.accessToken,
-          refreshToken: tokens.refreshToken,
-          expiresAt: tokens.expiresAt
-        });
-
-        const updatedUser = await updateUser(user.id, {
-          gmailConfig: {
-            ...user.gmailConfig,
-            isConnected: true,
-            email: tokens.googleEmail || user.email,
-            tokensEncrypted: encryptedTokens
-          }
-        });
-
-        return jsonResponse(200, {
-          success: true,
-          message: 'Gmail successfully connected with read-only permissions.',
-          connectedEmail: updatedUser.gmailConfig.email
-        });
-      } catch (err) {
-        console.error('Google OAuth error:', err);
-        return jsonResponse(502, { error: 'Google rejected the sign-in. Please try connecting Gmail again.' });
-      }
-    }
-
-    // POST /api/gmail/config
-    if (method === 'POST' && path === '/api/gmail/config') {
-      const { senders, label, dateRange } = body;
-      const updatedUser = await updateUser(user.id, {
-        gmailConfig: {
-          ...user.gmailConfig,
-          senders: Array.isArray(senders) ? senders : user.gmailConfig?.senders || [],
-          label: label !== undefined ? String(label).trim() : user.gmailConfig?.label || 'INBOX',
-          dateRange: dateRange || user.gmailConfig?.dateRange || '30d'
-        }
-      });
-
-      return jsonResponse(200, {
-        success: true,
-        gmailConfig: {
-          isConnected: updatedUser.gmailConfig.isConnected,
-          email: updatedUser.gmailConfig.email,
-          senders: updatedUser.gmailConfig.senders,
-          label: updatedUser.gmailConfig.label,
-          dateRange: updatedUser.gmailConfig.dateRange
-        }
-      });
-    }
-
-    // POST /api/sms/sync
+    // POST /api/sms/sync  { messages: [{ id, sender, body, date, localDate }] }
     if (method === 'POST' && path === '/api/sms/sync') {
-      const { messages = [] } = body;
-      const parsedTxs = [];
-      let ignoredCount = 0;
-
-      for (const sms of messages) {
-        const emailLike = {
-          id: sms.id ? `sms_${sms.id}` : `sms_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-          sender: sms.sender || 'SMS Alert',
-          subject: `SMS from ${sms.sender || 'Bank'}`,
-          body: sms.body || '',
-          date: sms.date || Date.now()
-        };
-
-        const parsed = parseEmailToTransaction(emailLike);
-        if (parsed) {
-          parsed.source = 'sms';
-          parsed.notes = `Imported via SMS from ${sms.sender || 'Bank'}`;
-          parsedTxs.push(parsed);
-        } else {
-          ignoredCount++;
-        }
-      }
-
-      const imported = await batchCreateTransactions(user.id, parsedTxs);
-
+      const messages = Array.isArray(body.messages) ? body.messages : [];
+      const result = await importSms(user, messages);
       return jsonResponse(200, {
         success: true,
-        scanned: messages.length,
-        imported: imported.length,
-        ignored: ignoredCount,
-        message: `Processed ${messages.length} SMS alerts, imported ${imported.length} new transactions.`
+        ...result,
+        message: `Imported ${result.imported} new transaction${result.imported === 1 ? '' : 's'} from ${result.fromYourSources} message${result.fromYourSources === 1 ? '' : 's'} from your selected sources.`
       });
     }
 
-    // POST /api/gmail/sync
-    if (method === 'POST' && path === '/api/gmail/sync') {
-      if (!user.gmailConfig?.isConnected || !user.gmailConfig?.tokensEncrypted) {
-        return jsonResponse(400, { error: 'Gmail is not connected. Connect Gmail first or use Demo Sync.' });
-      }
-
-      const tokens = decryptData(user.gmailConfig.tokensEncrypted);
-      if (!tokens) {
-        return jsonResponse(400, { error: 'Stored Gmail credentials could not be decrypted. Please reconnect Gmail.' });
-      }
-
-      let accessToken = tokens.accessToken;
-      // Refresh token if near expiration (within 2 minutes)
-      if (Date.now() > (tokens.expiresAt - 120000)) {
-        if (!tokens.refreshToken) {
-          return jsonResponse(401, { error: 'Google session expired and no refresh token found. Please reconnect Gmail.' });
-        }
-        try {
-          const refreshed = await refreshAccessToken(tokens.refreshToken);
-          accessToken = refreshed.accessToken;
-          tokens.accessToken = refreshed.accessToken;
-          tokens.expiresAt = refreshed.expiresAt;
-          await updateUser(user.id, {
-            gmailConfig: {
-              ...user.gmailConfig,
-              tokensEncrypted: encryptData(tokens)
-            }
-          });
-        } catch (refreshErr) {
-          return jsonResponse(401, { error: `Failed to refresh Google session: ${refreshErr.message}. Please reconnect Gmail.` });
-        }
-      }
-
-      try {
-        // Fetch matching emails using user's configured senders, label, and dateRange
-        const rawEmails = await searchAndFetchGmailMessages(accessToken, {
-          senders: user.gmailConfig.senders,
-          label: user.gmailConfig.label,
-          dateRange: user.gmailConfig.dateRange
-        });
-
-        // Parse each email through rule-based parser
-        const parsedTxs = [];
-        let ignoredCount = 0;
-
-        for (const email of rawEmails) {
-          const parsed = parseEmailToTransaction(email);
-          if (parsed) {
-            parsed.source = 'gmail';
-            parsedTxs.push(parsed);
-          } else {
-            ignoredCount++;
-          }
-        }
-
-        // Batch create with duplicate detection (gmailMessageId, referenceNumber, fuzzy matches)
-        const imported = await batchCreateTransactions(user.id, parsedTxs);
-
-        // Update lastSync timestamp
-        await updateUser(user.id, {
-          gmailConfig: {
-            ...user.gmailConfig,
-            lastSync: new Date().toISOString()
-          }
-        });
-
-        return jsonResponse(200, {
-          success: true,
-          emailsScanned: rawEmails.length,
-          transactionsImported: imported.length,
-          ignoredEmails: ignoredCount,
-          lastSync: new Date().toISOString()
-        });
-      } catch (syncErr) {
-        return jsonResponse(500, { error: `Gmail sync failed: ${syncErr.message}` });
-      }
-    }
-
-    // POST /api/gmail/mock-sync (Demo Mode)
-    if (method === 'POST' && path === '/api/gmail/mock-sync') {
-      const parsedTxs = [];
-      let ignoredCount = 0;
-
-      for (const email of SAMPLE_MOCK_EMAILS) {
-        const parsed = parseEmailToTransaction(email);
-        if (parsed) {
-          parsed.source = 'demo';
-          parsedTxs.push(parsed);
-        } else {
-          ignoredCount++;
-        }
-      }
-
-      const imported = await batchCreateTransactions(user.id, parsedTxs);
-
+    // POST /api/sms/demo  (sample MBL / eSewa / Khalti alerts, labelled as demo data)
+    if (method === 'POST' && path === '/api/sms/demo') {
+      const now = Date.now();
+      const messages = SAMPLE_SMS.map(m => {
+        const d = new Date(now - m.daysAgo * 86400000);
+        return { ...m, date: d.getTime(), localDate: d.toISOString().split('T')[0] };
+      });
+      // Demo always uses all three sources, whatever is selected in Settings
+      const demoUser = { ...user, smsConfig: { ...normaliseSmsConfig(user.smsConfig), enabledSources: ['MBL', 'ESEWA', 'KHALTI'] } };
+      const result = await importSms(demoUser, messages, { source: 'demo' });
+      await updateUser(user.id, { smsConfig: normaliseSmsConfig(user.smsConfig) });
       return jsonResponse(200, {
         success: true,
         isDemoData: true,
-        emailsScanned: SAMPLE_MOCK_EMAILS.length,
-        transactionsImported: imported.length,
-        ignoredEmails: ignoredCount,
-        message: 'Demo bank alerts parsed and imported! All demo records are clearly labeled.'
-      });
-    }
-
-    // POST /api/gmail/disconnect
-    if (method === 'POST' && path === '/api/gmail/disconnect') {
-      if (user.gmailConfig?.tokensEncrypted) {
-        const tokens = decryptData(user.gmailConfig.tokensEncrypted);
-        if (tokens?.accessToken) {
-          await revokeToken(tokens.accessToken);
-        }
-      }
-
-      await updateUser(user.id, {
-        gmailConfig: {
-          isConnected: false,
-          email: null,
-          lastSync: null,
-          senders: [],
-          label: 'INBOX',
-          dateRange: '30d',
-          tokensEncrypted: null
-        }
-      });
-
-      return jsonResponse(200, {
-        success: true,
-        message: 'Gmail disconnected and stored tokens revoked.'
+        ...result,
+        message: 'Sample MBL, eSewa and Khalti alerts imported as demo data. Remove them any time in Settings.'
       });
     }
 
@@ -557,8 +270,8 @@ export async function handler(event, context) {
       });
     }
 
-    // POST /api/gmail/delete-data
-    if (method === 'POST' && path === '/api/gmail/delete-data') {
+    // POST /api/data/delete  { sourceOnly: 'sms' | 'demo' | 'manual' }
+    if (method === 'POST' && path === '/api/data/delete') {
       const { sourceOnly } = body;
       const count = await deleteUserTransactions(user.id, { sourceOnly: sourceOnly || null });
       return jsonResponse(200, {
@@ -590,7 +303,7 @@ export async function handler(event, context) {
       const autoCategory = category || suggestCategory(merchant, notes);
       const newTx = await createTransaction(user.id, {
         amount,
-        currency: currency || 'USD',
+        currency: currency || 'NPR',
         merchant: merchant || 'Manual Entry',
         date: date || new Date().toISOString().split('T')[0],
         type: type || 'expense',
@@ -647,7 +360,7 @@ export async function handler(event, context) {
       const reports = aggregateReports(txs);
       return jsonResponse(200, {
         reports,
-        disclaimer: 'Reports reflect imported emails and manually logged transactions. Unlinked accounts, cash transactions, or unparsed emails may not be included.'
+        disclaimer: 'Reports reflect imported SMS alerts and manually logged transactions. Cash spending, other accounts, or alerts the parser could not read may not be included.'
       });
     }
 

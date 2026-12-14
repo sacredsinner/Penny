@@ -4,8 +4,8 @@ import { api } from './services/api';
 import { Navbar } from './components/Navbar';
 import { BottomNav } from './components/BottomNav';
 import { DemoBanner } from './components/DemoBanner';
-import { GmailConnectModal } from './components/GmailConnectModal';
 import { SmsSyncModal } from './components/SmsSyncModal';
+import { smsService, filterToSources } from './services/smsService';
 import { TransactionModal } from './components/TransactionModal';
 import { Dashboard } from './pages/Dashboard';
 import { TransactionsPage } from './pages/TransactionsPage';
@@ -17,7 +17,7 @@ import { AuthPage } from './pages/AuthPage';
 import { Plus, LayoutDashboard, Receipt, AlertCircle, PieChart, Target, Settings } from 'lucide-react';
 
 export function App() {
-  const { user, loading: authLoading, activeCurrency } = useAuth();
+  const { user, loading: authLoading, activeCurrency, refreshUser } = useAuth();
 
   const [activeTab, setActiveTab] = useState('dashboard');
   const [transactions, setTransactions] = useState([]);
@@ -26,42 +26,28 @@ export function App() {
   const [dataLoading, setDataLoading] = useState(false);
 
   // Modals state
-  const [isGmailModalOpen, setIsGmailModalOpen] = useState(false);
   const [isSmsModalOpen, setIsSmsModalOpen] = useState(false);
   const [isAddTxModalOpen, setIsAddTxModalOpen] = useState(false);
   const [editingTx, setEditingTx] = useState(null);
   const [hideDemoBanner, setHideDemoBanner] = useState(false);
 
-  // Check for OAuth callback code in URL search params
+  // Auto-import new bank / wallet SMS while the Android app is open
   useEffect(() => {
-    if (!user) return;
-    const params = new URLSearchParams(window.location.search);
-    const code = params.get('code');
-    const state = params.get('state');
-    const oauthError = params.get('error');
-    if (!code && !oauthError) return;
-
-    // Clear the one-time code from the address bar and go back to the app root
-    window.history.replaceState({}, document.title, '/');
-
-    if (oauthError) {
-      alert(oauthError === 'access_denied'
-        ? 'Gmail was not connected because access was declined.'
-        : `Google sign-in failed: ${oauthError}`);
-      return;
-    }
-    handleOAuthCallback(code, state);
-  }, [user]);
-
-  const handleOAuthCallback = async (code, state) => {
-    try {
-      await api.gmail.sendCallbackCode(code, state);
-      alert('Google account successfully linked!');
-      refreshAllData();
-    } catch (err) {
-      alert(`OAuth callback failed: ${err.message}`);
-    }
-  };
+    const cfg = user?.smsConfig;
+    if (!user || !cfg?.autoImport || !smsService.isAvailable()) return undefined;
+    const stop = smsService.listenForIncoming(async (msg) => {
+      const relevant = filterToSources([msg], cfg);
+      if (relevant.length === 0) return;
+      try {
+        const res = await api.sms.sync(relevant);
+        if (res.imported > 0) refreshAllData();
+      } catch (err) {
+        console.warn('Auto-import failed:', err.message);
+      }
+    });
+    return stop;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, user?.smsConfig?.autoImport, JSON.stringify(user?.smsConfig?.enabledSources), JSON.stringify(user?.smsConfig?.customSenders)]);
 
   const refreshAllData = async () => {
     if (!user) return;
@@ -133,8 +119,19 @@ export function App() {
   };
 
   const handleClearDemoData = async () => {
-    await api.gmail.deleteData('demo');
+    await api.data.delete('demo');
     await refreshAllData();
+  };
+
+  const handleLoadDemo = async () => {
+    try {
+      const res = await api.sms.demo();
+      alert(res.message);
+      await refreshUser();
+      await refreshAllData();
+    } catch (err) {
+      alert(`Demo import failed: ${err.message}`);
+    }
   };
 
   const desktopTabs = [
@@ -150,9 +147,7 @@ export function App() {
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col selection:bg-emerald-500 selection:text-white">
       {/* Top Navbar */}
       <Navbar
-        onOpenGmailModal={() => setIsGmailModalOpen(true)}
         onOpenSmsModal={() => setIsSmsModalOpen(true)}
-        onOpenDemoSync={() => setIsGmailModalOpen(true)}
         hasDemoData={hasDemoData}
       />
 
@@ -204,7 +199,7 @@ export function App() {
               setEditingTx(null);
               setIsAddTxModalOpen(true);
             }}
-            onOpenGmailModal={() => setIsGmailModalOpen(true)}
+            onOpenSmsModal={() => setIsSmsModalOpen(true)}
             onOpenReviewTab={() => setActiveTab('review')}
             onOpenGoalsTab={() => setActiveTab('goals')}
             onEditTx={(tx) => {
@@ -259,9 +254,9 @@ export function App() {
 
         {activeTab === 'settings' && (
           <SettingsPage
-            onOpenGmailModal={() => setIsGmailModalOpen(true)}
+            onOpenSmsModal={() => setIsSmsModalOpen(true)}
             onResetData={refreshAllData}
-            onTriggerDemoSync={() => setIsGmailModalOpen(true)}
+            onTriggerDemoSync={handleLoadDemo}
           />
         )}
       </main>
@@ -286,16 +281,11 @@ export function App() {
       />
 
       {/* Modals */}
-      <GmailConnectModal
-        isOpen={isGmailModalOpen}
-        onClose={() => setIsGmailModalOpen(false)}
-        onSyncComplete={refreshAllData}
-      />
-
       <SmsSyncModal
         isOpen={isSmsModalOpen}
         onClose={() => setIsSmsModalOpen(false)}
         onSyncComplete={refreshAllData}
+        onOpenSettings={() => { setIsSmsModalOpen(false); setActiveTab('settings'); }}
       />
 
       <TransactionModal

@@ -11,10 +11,10 @@ export function DemoBanner({ onClearDemo, onDismiss }) {
           </div>
           <div>
             <span className="font-bold text-xs uppercase tracking-wider text-amber-200 bg-amber-500/20 px-1.5 py-0.5 rounded mr-2">
-              DEMO DATA — NOT A REAL GMAIL IMPORT
+              DEMO DATA — SAMPLE SMS, NOT YOURS
             </span>
             <span className="text-xs text-amber-300/90 hidden md:inline">
-              Simulated banking alerts used to test rule-based parsing and reports without live Google OAuth.
+              Example MBL, eSewa and Khalti alerts to show how parsing and reports work.
             </span>
           </div>
         </div>

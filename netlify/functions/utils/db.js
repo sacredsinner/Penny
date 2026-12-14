@@ -1,4 +1,5 @@
 import { getBackend } from './storage.js';
+import { defaultSmsConfig } from './smsSources.js';
 
 /**
  * Data access for Penny. Every function is async and every transaction query
@@ -35,15 +36,7 @@ export async function createUser(userData) {
     passwordHash: userData.passwordHash,
     name: userData.name || email.split('@')[0],
     createdAt: new Date().toISOString(),
-    gmailConfig: {
-      isConnected: false,
-      email: null,
-      lastSync: null,
-      senders: [],
-      label: 'INBOX',
-      dateRange: '30d',
-      tokensEncrypted: null
-    }
+    smsConfig: defaultSmsConfig()
   };
   const inserted = await db.insertUser(newUser);
   return inserted ? newUser : null;
@@ -119,15 +112,16 @@ function buildTransaction(userId, txData, defaults = {}) {
     id: newId('tx'),
     userId,
     amount: Math.round((parseFloat(txData.amount) || 0) * 100) / 100,
-    currency: (txData.currency || 'USD').toUpperCase(),
+    currency: (txData.currency || 'NPR').toUpperCase(),
     merchant: txData.merchant ? String(txData.merchant).trim() : 'Unknown Merchant',
     date: txData.date || new Date().toISOString().split('T')[0],
     type: ['expense', 'income', 'refund', 'transfer'].includes(txData.type) ? txData.type : 'expense',
     category: txData.category || 'General',
     status: txData.status === 'needs_review' ? 'needs_review' : 'confirmed',
     referenceNumber: txData.referenceNumber || null,
-    gmailMessageId: txData.gmailMessageId || null,
-    source: txData.source || defaults.source || 'manual', // 'gmail' | 'sms' | 'manual' | 'demo'
+    messageId: txData.messageId || null,
+    smsSource: txData.smsSource || null, // 'MBL' | 'ESEWA' | 'KHALTI' | 'CUSTOM'
+    source: txData.source || defaults.source || 'manual', // 'sms' | 'manual' | 'demo'
     isPossibleDuplicate: Boolean(txData.isPossibleDuplicate),
     notes: txData.notes || '',
     rawSubject: txData.rawSubject || null,
@@ -148,7 +142,7 @@ const TX_STATUSES = ['confirmed', 'needs_review'];
 
 /**
  * Only these fields can be changed by a client. Everything else (id, userId,
- * source, gmailMessageId, timestamps…) is server-controlled.
+ * source, messageId, timestamps…) is server-controlled.
  * Throws an Error with .statusCode = 400 on invalid input.
  */
 export function sanitizeTransactionUpdates(updates = {}) {
@@ -236,14 +230,14 @@ export async function batchCreateTransactions(userId, txsList) {
   for (const txData of txsList) {
     const pool = existing.concat(created);
 
-    // Exact duplicate by Gmail/SMS message id
-    if (txData.gmailMessageId && pool.some(t => t.gmailMessageId === txData.gmailMessageId)) continue;
+    // Exact duplicate: the same SMS imported before
+    if (txData.messageId && pool.some(t => (t.messageId || t.gmailMessageId) === txData.messageId)) continue;
 
     // Duplicate by reference number
     if (txData.referenceNumber && pool.some(t => t.referenceNumber === txData.referenceNumber)) continue;
 
     // Possible duplicate: same date, amount, currency and merchant
-    const currency = (txData.currency || 'USD').toUpperCase();
+    const currency = (txData.currency || 'NPR').toUpperCase();
     const isPossibleDuplicate = pool.some(t =>
       t.date === txData.date &&
       Math.abs(t.amount - txData.amount) < 0.01 &&
@@ -256,7 +250,7 @@ export async function batchCreateTransactions(userId, txsList) {
       isPossibleDuplicate,
       status: (isPossibleDuplicate || txData.status === 'needs_review') ? 'needs_review' : 'confirmed',
       notes: txData.notes || (isPossibleDuplicate ? 'Possible duplicate transaction detected' : '')
-    }, { source: 'gmail' });
+    }, { source: 'sms' });
     created.push(newTx);
   }
 

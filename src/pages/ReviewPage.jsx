@@ -69,7 +69,7 @@ export function ReviewPage({
           </div>
           <h3 className="text-base font-bold text-white">Review Queue is Clear!</h3>
           <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
-            All imported Gmail transactions and manual entries have been confirmed. Any ambiguous alerts in future syncs will appear here.
+            Everything has been checked. Any SMS alerts Penny is unsure about will appear here.
           </p>
         </div>
       ) : (

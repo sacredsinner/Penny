@@ -62,7 +62,7 @@ export function AuthPage() {
           </div>
           <h1 className="text-2xl font-extrabold text-white tracking-tight">Penny</h1>
           <p className="text-xs text-slate-400 mt-1">
-            Mobile-First Expense Tracker with Gmail Sync
+            Track spending from your bank & wallet SMS
           </p>
         </div>
 
@@ -159,7 +159,7 @@ export function AuthPage() {
         <div className="mt-6 pt-4 border-t border-slate-800 text-center">
           <p className="text-[10px] text-slate-500 flex items-center justify-center gap-1">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-            Zero password storage • AES-256 token encryption
+            Passwords hashed • SMS filtered on your phone
           </p>
         </div>
       </div>

@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import { handler } from './netlify/functions/api.js';
 
 export default defineConfig(({ mode }) => {
-  // Make .env values (JWT_SECRET, GOOGLE_CLIENT_ID, …) visible to the local API
+  // Make .env values (JWT_SECRET, KV_REST_API_URL, …) visible to the local API
   const env = loadEnv(mode, process.cwd(), '');
   for (const [key, value] of Object.entries(env)) {
     if (process.env[key] === undefined) process.env[key] = value;

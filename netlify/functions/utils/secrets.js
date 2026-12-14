@@ -8,7 +8,7 @@ import crypto from 'crypto';
  * back to a value that is published in the source code.
  *
  * For local development only, a random secret is generated per process so the
- * app still starts. Sessions and stored Gmail tokens then reset when the dev
+ * app still starts. Sessions then reset when the dev
  * server restarts; set the variables in .env to keep them.
  */
 
@@ -48,8 +48,4 @@ function readSecret(names) {
 
 export function getJwtSecret() {
   return readSecret(['JWT_SECRET']);
-}
-
-export function getEncryptionSecret() {
-  return readSecret(['ENCRYPTION_KEY', 'JWT_SECRET']);
 }

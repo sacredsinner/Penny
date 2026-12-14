@@ -167,6 +167,7 @@ export function TransactionsPage({
               onChange={(e) => setCurrencyFilter(e.target.value)}
               className="w-full bg-slate-900 border border-slate-750 rounded-lg px-2 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-emerald-500 font-semibold"
             >
+              <option value="NPR">NPR (Rs)</option>
               <option value="USD">USD ($)</option>
               <option value="EUR">EUR (€)</option>
               <option value="GBP">GBP (£)</option>
@@ -247,9 +248,9 @@ export function TransactionsPage({
                             Demo
                           </span>
                         )}
-                        {tx.source === 'gmail' && (
-                          <span className="text-[9px] uppercase font-bold text-emerald-400 bg-emerald-500/20 px-1.5 py-0.2 rounded">
-                            Gmail
+                        {tx.source === 'sms' && (
+                          <span className="text-[9px] uppercase font-bold text-sky-400 bg-sky-500/20 px-1.5 py-0.2 rounded">
+                            {{ MBL: 'MBL', ESEWA: 'eSewa', KHALTI: 'Khalti' }[tx.smsSource] || 'SMS'}
                           </span>
                         )}
                         {tx.status === 'needs_review' && (

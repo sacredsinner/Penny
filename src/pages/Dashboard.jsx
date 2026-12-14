@@ -22,7 +22,7 @@ export function Dashboard({
   reports,
   goal,
   onOpenAddModal,
-  onOpenGmailModal,
+  onOpenSmsModal,
   onOpenReviewTab,
   onOpenGoalsTab,
   onEditTx,
@@ -170,7 +170,7 @@ export function Dashboard({
         <div className="flex items-center justify-between mb-4">
           <div>
             <h2 className="text-sm font-bold text-white">Recent Activity ({activeCurrency})</h2>
-            <p className="text-[11px] text-slate-400">Transactions from Gmail imports and manual entries</p>
+            <p className="text-[11px] text-slate-400">From your SMS alerts and manual entries</p>
           </div>
           <button
             onClick={onOpenAddModal}
@@ -188,14 +188,14 @@ export function Dashboard({
             </div>
             <h3 className="text-sm font-semibold text-slate-300">No transactions recorded yet</h3>
             <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-              Sync transactions automatically from your Gmail bank alerts or add a manual transaction.
+              Import your MBL, eSewa or Khalti SMS alerts, or add a transaction yourself.
             </p>
             <div className="mt-4 flex items-center justify-center gap-2">
               <button
-                onClick={onOpenGmailModal}
+                onClick={onOpenSmsModal}
                 className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold"
               >
-                Sync Gmail
+                Import SMS
               </button>
               <button
                 onClick={onOpenAddModal}

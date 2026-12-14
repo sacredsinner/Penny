@@ -45,15 +45,14 @@ export const api = {
     register: (email, password, name) => request('/auth/register', { method: 'POST', body: JSON.stringify({ email, password, name }) }),
     getMe: () => request('/auth/me')
   },
-  gmail: {
-    getStatus: () => request('/gmail/status'),
-    getAuthUrl: () => request('/gmail/auth-url'),
-    sendCallbackCode: (code, state) => request('/gmail/callback', { method: 'POST', body: JSON.stringify({ code, state }) }),
-    saveConfig: (config) => request('/gmail/config', { method: 'POST', body: JSON.stringify(config) }),
-    sync: () => request('/gmail/sync', { method: 'POST' }),
-    mockSync: () => request('/gmail/mock-sync', { method: 'POST' }),
-    disconnect: () => request('/gmail/disconnect', { method: 'POST' }),
-    deleteData: (sourceOnly) => request('/gmail/delete-data', { method: 'POST', body: JSON.stringify({ sourceOnly }) })
+  sms: {
+    getConfig: () => request('/sms/config'),
+    saveConfig: (config) => request('/sms/config', { method: 'POST', body: JSON.stringify(config) }),
+    sync: (messages) => request('/sms/sync', { method: 'POST', body: JSON.stringify({ messages }) }),
+    demo: () => request('/sms/demo', { method: 'POST' })
+  },
+  data: {
+    delete: (sourceOnly) => request('/data/delete', { method: 'POST', body: JSON.stringify({ sourceOnly }) })
   },
   transactions: {
     list: (params = {}) => {

@@ -1,7 +1,7 @@
 {
   "name": "penny",
   "version": "1.0.0",
-  "description": "Mobile-friendly expense tracker with Gmail transaction imports, spending reports, and budget goals",
+  "description": "Mobile expense tracker that imports MBL, eSewa and Khalti SMS alerts, with spending reports and budget goals",
   "main": "index.html",
   "type": "module",
   "scripts": {
@@ -14,9 +14,11 @@
   "keywords": [
     "expense-tracker",
     "pwa",
-    "gmail-import",
+    "sms-import",
+    "esewa",
+    "khalti",
     "budgeting",
-    "netlify"
+    "vercel"
   ],
   "author": "",
   "license": "ISC",

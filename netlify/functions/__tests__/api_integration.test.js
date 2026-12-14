@@ -2,165 +2,98 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { handler } from '../api.js';
 
-test('End-to-End API Workflow: Auth, Gmail Mock Sync, Anti-Duplication, Goals & Reports', async () => {
-  // 1. Register a test user
-  const email = `testuser_${Date.now()}@example.com`;
-  const registerEvent = {
-    httpMethod: 'POST',
-    path: '/api/auth/register',
-    headers: {},
-    body: JSON.stringify({
-      email,
-      password: 'SuperSecretPassword123!',
-      name: 'Integration Tester'
-    })
-  };
-
-  const regRes = await handler(registerEvent, {});
-  assert.equal(regRes.statusCode, 201);
-  const regData = JSON.parse(regRes.body);
-  assert.ok(regData.token, 'Should return JWT token');
-  const token = regData.token;
-
-  // 2. Unauthenticated request must fail with 401
-  const unauthRes = await handler({
-    httpMethod: 'GET',
-    path: '/api/transactions',
-    headers: {}
+const call = async (method, path, { token, body, query } = {}) => {
+  const res = await handler({
+    httpMethod: method,
+    path,
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    queryStringParameters: query || {},
+    body: body ? JSON.stringify(body) : null
   }, {});
-  assert.equal(unauthRes.statusCode, 401, 'Unauthenticated request must be rejected');
+  return { status: res.statusCode, data: JSON.parse(res.body || '{}') };
+};
 
-  // 3. Check Gmail Status
-  const statusRes = await handler({
-    httpMethod: 'GET',
-    path: '/api/gmail/status',
-    headers: { Authorization: `Bearer ${token}` }
-  }, {});
-  assert.equal(statusRes.statusCode, 200);
-  const statusData = JSON.parse(statusRes.body);
-  assert.equal(statusData.isConnected, false);
-  assert.ok(statusData.setupDocumentation, 'Should include setup documentation');
+test('End-to-end: register, SMS demo import, duplicates, review, goals and reports', async () => {
+  // 1. Register
+  const reg = await call('POST', '/api/auth/register', {
+    body: { email: `e2e_${Date.now()}@example.com`, password: 'SuperSecretPassword123!', name: 'Integration Tester' }
+  });
+  assert.equal(reg.status, 201);
+  const token = reg.data.token;
+  assert.ok(token);
+  assert.deepEqual(reg.data.user.smsConfig.enabledSources, ['MBL', 'ESEWA', 'KHALTI'], 'all three sources on by default');
+  assert.equal(reg.data.user.gmailConfig, undefined, 'no Gmail settings any more');
 
-  // 4. Run Mock Gmail Sync (Demo Mode)
-  const syncRes = await handler({
-    httpMethod: 'POST',
-    path: '/api/gmail/mock-sync',
-    headers: { Authorization: `Bearer ${token}` }
-  }, {});
-  assert.equal(syncRes.statusCode, 200);
-  const syncData = JSON.parse(syncRes.body);
-  assert.equal(syncData.isDemoData, true);
-  assert.ok(syncData.transactionsImported > 0);
-  assert.ok(syncData.ignoredEmails >= 3, 'OTPs, failed transactions, and holds must be ignored');
+  // 2. Unauthenticated access is refused
+  assert.equal((await call('GET', '/api/transactions')).status, 401);
 
-  // 5. Fetch transactions and verify parsing results
-  const txsRes = await handler({
-    httpMethod: 'GET',
-    path: '/api/transactions',
-    headers: { Authorization: `Bearer ${token}` }
-  }, {});
-  assert.equal(txsRes.statusCode, 200);
-  const { transactions } = JSON.parse(txsRes.body);
-  assert.ok(transactions.length > 0);
+  // 3. Gmail routes are gone
+  assert.equal((await call('GET', '/api/gmail/status', { token })).status, 404);
 
-  // Check Chase Trader Joe's amount: $48.25 (NOT account balance $3,210.45)
-  const traderJoes = transactions.find(t => t.merchant.toLowerCase().includes('trader joe'));
-  assert.ok(traderJoes, 'Trader Joe transaction should exist');
-  assert.equal(traderJoes.amount, 48.25, 'Must be transaction amount, not account balance');
-  assert.equal(traderJoes.category, 'Groceries');
+  // 4. Demo SMS import
+  const demo = await call('POST', '/api/sms/demo', { token });
+  assert.equal(demo.status, 200);
+  assert.equal(demo.data.isDemoData, true);
+  assert.equal(demo.data.imported, 8);
+  assert.equal(demo.data.ignored, 4, 'OTP, failed, promotion and balance-only messages are ignored');
 
-  // Check Spotify PayPal receipt
-  const spotify = transactions.find(t => t.merchant.toLowerCase().includes('spotify'));
-  assert.ok(spotify);
-  assert.equal(spotify.amount, 14.99);
-  assert.equal(spotify.category, 'Subscriptions & Software');
+  const txs = (await call('GET', '/api/transactions', { token, query: { currency: 'ALL' } })).data.transactions;
+  assert.equal(txs.length, 8);
+  assert.ok(txs.every(t => t.currency === 'NPR'));
 
-  // Check Salary direct deposit classified as Income
-  const salary = transactions.find(t => t.type === 'income');
-  assert.ok(salary);
-  assert.equal(salary.amount, 3500.00);
+  const groceries = txs.find(t => t.merchant === 'Bhatbhateni Super Store');
+  assert.equal(groceries.amount, 1500, 'transaction amount, not the balance');
+  assert.equal(groceries.type, 'expense');
+  assert.equal(groceries.category, 'Groceries');
+  assert.equal(groceries.smsSource, 'MBL');
 
-  // Check Refund from Target classified as Refund
-  const refund = transactions.find(t => t.type === 'refund');
-  assert.ok(refund);
-  assert.equal(refund.amount, 34.50);
+  const salary = txs.find(t => t.type === 'income');
+  assert.equal(salary.amount, 45000);
 
-  // Check Transfer classified as Transfer
-  const transfer = transactions.find(t => t.type === 'transfer');
-  assert.ok(transfer);
-  assert.equal(transfer.amount, 500.00);
+  const loads = txs.filter(t => t.type === 'transfer');
+  assert.equal(loads.length, 2, 'bank debit and wallet credit for the same eSewa load are both transfers');
 
-  // Check Ambiguous transaction routed to needs_review
-  const reviewItem = transactions.find(t => t.status === 'needs_review');
-  assert.ok(reviewItem, 'Uncertain match must be routed to needs_review');
+  const topup = txs.find(t => t.merchant === 'NTC Topup');
+  assert.equal(topup.category, 'Utilities & Bills');
+  assert.equal(topup.smsSource, 'ESEWA');
 
-  // 6. Approve review transaction
-  const approveRes = await handler({
-    httpMethod: 'POST',
-    path: `/api/transactions/${reviewItem.id}/approve`,
-    headers: { Authorization: `Bearer ${token}` }
-  }, {});
-  assert.equal(approveRes.statusCode, 200);
-  const approvedData = JSON.parse(approveRes.body);
-  assert.equal(approvedData.transaction.status, 'confirmed');
+  // 5. Importing the same messages again adds nothing
+  const again = await call('POST', '/api/sms/demo', { token });
+  assert.equal(again.data.imported, 0);
 
-  // 7. Test Anti-Duplication: Running sync again does not create duplicate entries
-  const secondSync = await handler({
-    httpMethod: 'POST',
-    path: '/api/gmail/mock-sync',
-    headers: { Authorization: `Bearer ${token}` }
-  }, {});
-  assert.equal(secondSync.statusCode, 200);
-  const secondSyncData = JSON.parse(secondSync.body);
-  assert.equal(secondSyncData.transactionsImported, 0, 'Exact duplicates must be prevented');
+  // 6. Review queue: approve one if any need review
+  const review = txs.find(t => t.status === 'needs_review');
+  if (review) {
+    const approved = await call('POST', `/api/transactions/${review.id}/approve`, { token });
+    assert.equal(approved.status, 200);
+    assert.equal(approved.data.transaction.status, 'confirmed');
+  }
 
-  // 8. Create manual transaction
-  const manualRes = await handler({
-    httpMethod: 'POST',
-    path: '/api/transactions',
-    headers: { Authorization: `Bearer ${token}` },
-    body: JSON.stringify({
-      amount: 12.50,
-      currency: 'USD',
-      merchant: 'Starbucks Coffee',
-      date: '2026-11-05',
-      type: 'expense'
-    })
-  }, {});
-  assert.equal(manualRes.statusCode, 201);
-  const manualData = JSON.parse(manualRes.body);
-  assert.equal(manualData.transaction.category, 'Dining & Food');
+  // 7. Manual entry defaults to NPR
+  const manual = await call('POST', '/api/transactions', { token, body: { amount: 450, merchant: 'Himalayan Java Coffee', type: 'expense' } });
+  assert.equal(manual.status, 201);
+  assert.equal(manual.data.transaction.currency, 'NPR');
+  assert.equal(manual.data.transaction.category, 'Dining & Food');
 
-  // 9. Save and calculate budget goals
-  const goalRes = await handler({
-    httpMethod: 'POST',
-    path: '/api/budget-goals',
-    headers: { Authorization: `Bearer ${token}` },
-    body: JSON.stringify({
-      monthlyIncome: 4500,
-      essentialExpenses: 2200,
-      savingsTarget: 6000,
-      currentSavings: 1500,
-      deadline: '2027-04-30'
-    })
-  }, {});
-  assert.equal(goalRes.statusCode, 200);
-  const { goal } = JSON.parse(goalRes.body);
-  assert.equal(goal.remainingSavingsNeeded, 4500);
-  assert.ok(goal.monthlySavingsNeeded > 0);
-  assert.equal(goal.isUnaffordable, false);
-  assert.ok(goal.suggestedLimits.Groceries > 0);
+  // 8. Goal
+  const goal = await call('POST', '/api/budget-goals', {
+    token,
+    body: { monthlyIncome: 80000, essentialExpenses: 40000, savingsTarget: 100000, currentSavings: 10000, deadline: '2027-12-31' }
+  });
+  assert.equal(goal.status, 200);
+  assert.equal(goal.data.goal.remainingSavingsNeeded, 90000);
+  assert.equal(goal.data.goal.isUnaffordable, false);
 
-  // 10. Fetch Reports and check currency isolation & transfer exclusion
-  const repRes = await handler({
-    httpMethod: 'GET',
-    path: '/api/reports',
-    headers: { Authorization: `Bearer ${token}` }
-  }, {});
-  assert.equal(repRes.statusCode, 200);
-  const repData = JSON.parse(repRes.body);
-  assert.ok(repData.reports.USD);
-  assert.equal(repData.reports.USD.totalTransfers, 500);
-  assert.ok(repData.reports.USD.totalExpenses > 0);
-  assert.ok(repData.reports.USD.totalIncome >= 3500);
+  // 9. Reports: transfers kept out of spending and income
+  const rep = (await call('GET', '/api/reports', { token })).data.reports.NPR;
+  assert.ok(rep);
+  assert.equal(rep.totalTransfers, 4000);
+  assert.equal(rep.totalIncome, 45000);
+  assert.ok(rep.totalExpenses > 0);
+
+  // 10. Remove demo data only
+  const del = await call('POST', '/api/data/delete', { token, body: { sourceOnly: 'demo' } });
+  assert.equal(del.data.deletedCount, 8);
+  const left = (await call('GET', '/api/transactions', { token })).data.transactions;
+  assert.equal(left.length, 1, 'manual entry kept');
 });

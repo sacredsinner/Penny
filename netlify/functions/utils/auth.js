@@ -27,30 +27,12 @@ export function generateToken(user) {
 export function verifyToken(token) {
   try {
     const decoded = jwt.verify(token, getJwtSecret());
-    // OAuth state tokens are signed with the same secret; never accept them as a login
+    // Only plain login tokens are accepted (no special-purpose tokens)
     if (decoded && decoded.purpose) return null;
     return decoded;
   } catch (err) {
     if (err.message && err.message.startsWith('Server misconfigured')) throw err;
     return null;
-  }
-}
-
-/**
- * Signed, short-lived OAuth "state" value that ties a Google consent screen
- * to the Penny user who started it (prevents connecting someone else's Gmail).
- */
-export function createOAuthState(userId) {
-  return jwt.sign({ purpose: 'gmail_oauth', uid: userId }, getJwtSecret(), { expiresIn: '15m' });
-}
-
-export function verifyOAuthState(state, userId) {
-  if (!state) return false;
-  try {
-    const decoded = jwt.verify(state, getJwtSecret());
-    return decoded.purpose === 'gmail_oauth' && decoded.uid === userId;
-  } catch {
-    return false;
   }
 }
 

@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { smsService, isNative } from '../services/smsService';
+import { api } from '../services/api';
+import { useAuth } from '../context/AuthContext';
+import { SMS_SOURCES } from '../../netlify/functions/utils/smsSources.js';
 import {
   X,
   MessageSquare,
-  ShieldCheck,
   Check,
   Smartphone,
   RefreshCw,
@@ -11,47 +13,37 @@ import {
   AlertTriangle
 } from 'lucide-react';
 
-const SAMPLE_BANK_SMS = [
-  {
-    sender: 'CHASE',
-    body: 'Chase Alert: Your card ending in 4102 was charged $35.40 at WHOLE FOODS on 05-Nov. Avail Bal: $1,240.50. Ref: CH99201',
-    date: Date.now() - 3600000
-  },
-  {
-    sender: 'WELLSFARGO',
-    body: 'WF Alert: A purchase of $64.10 at CHEVRON was made with card ending 9876. Bal: $890.00',
-    date: Date.now() - 7200000
-  },
-  {
-    sender: 'BANK',
-    body: 'Your a/c no. XX1029 is credited with USD 2,500.00 on 04-Nov by SALARY. Ref #PAY-11029',
-    date: Date.now() - 86400000
-  },
-  {
-    sender: 'CHASE_SEC',
-    body: 'Your Chase verification code is 591024. Do not share this code with anyone.',
-    date: Date.now() - 100000
-  }
-];
+// Sender name used for pasted messages of each source
+const PASTE_SENDERS = { MBL: 'MBL_ALERT', ESEWA: 'eSewa', KHALTI: 'KHALTI' };
 
-export function SmsSyncModal({ isOpen, onClose, onSyncComplete }) {
+export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }) {
+  const { user, refreshUser } = useAuth();
+  const smsConfig = user?.smsConfig;
+  const enabled = (smsConfig?.enabledSources || []);
+  const customSenders = smsConfig?.customSenders || [];
+
   const [loading, setLoading] = useState(false);
   const [pastedSms, setPastedSms] = useState('');
-  const [senderName, setSenderName] = useState('BANK ALERT');
+  const [pasteSource, setPasteSource] = useState(enabled[0] || customSenders[0] || '');
   const [result, setResult] = useState(null);
 
   if (!isOpen) return null;
+
+  const nothingEnabled = enabled.length === 0 && customSenders.length === 0;
+
+  const finish = async (res) => {
+    setResult(res);
+    await refreshUser();
+    if (onSyncComplete) onSyncComplete();
+  };
 
   const handleScanDeviceSms = async () => {
     setLoading(true);
     setResult(null);
     try {
-      const messages = await smsService.readInbox(150);
-      const res = await smsService.syncSmsMessages(messages);
-      setResult(res);
-      if (onSyncComplete) onSyncComplete();
+      await finish(await smsService.scanAndImport(smsConfig, 300));
     } catch (err) {
-      alert(`SMS Scan failed: ${err.message}`);
+      alert(`SMS scan failed: ${err.message}`);
     } finally {
       setLoading(false);
     }
@@ -59,22 +51,20 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete }) {
 
   const handleImportPasted = async (e) => {
     e.preventDefault();
-    if (!pastedSms.trim()) return;
-
+    if (!pastedSms.trim() || !pasteSource) return;
     setLoading(true);
     setResult(null);
     try {
-      const res = await smsService.syncSmsMessages([
-        {
-          id: `paste_${Date.now()}`,
-          sender: senderName.trim() || 'BANK',
-          body: pastedSms.trim(),
-          date: Date.now()
-        }
-      ]);
-      setResult(res);
+      const sender = PASTE_SENDERS[pasteSource] || pasteSource;
+      // Several messages can be pasted at once, separated by a blank line
+      const messages = pastedSms.split(/\n\s*\n/).map((text, i) => ({
+        id: `paste_${Date.now()}_${i}`,
+        sender,
+        body: text.trim(),
+        date: Date.now()
+      })).filter(m => m.body);
+      await finish(await smsService.importPasted(messages, smsConfig));
       setPastedSms('');
-      if (onSyncComplete) onSyncComplete();
     } catch (err) {
       alert(`Import failed: ${err.message}`);
     } finally {
@@ -82,19 +72,22 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete }) {
     }
   };
 
-  const handleLoadSamples = async () => {
+  const handleLoadDemo = async () => {
     setLoading(true);
     setResult(null);
     try {
-      const res = await smsService.syncSmsMessages(SAMPLE_BANK_SMS);
-      setResult(res);
-      if (onSyncComplete) onSyncComplete();
+      await finish(await api.sms.demo());
     } catch (err) {
-      alert(`Sample import failed: ${err.message}`);
+      alert(`Demo import failed: ${err.message}`);
     } finally {
       setLoading(false);
     }
   };
+
+  const sourceOptions = [
+    ...SMS_SOURCES.filter(s => enabled.includes(s.id)).map(s => ({ value: s.id, label: s.shortLabel })),
+    ...customSenders.map(c => ({ value: c, label: c }))
+  ];
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm overflow-y-auto">
@@ -105,94 +98,117 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete }) {
               <MessageSquare className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold">SMS Transaction Import</h2>
-              <p className="text-xs text-slate-400">Detect expenses directly from bank SMS alerts</p>
+              <h2 className="text-base font-bold">Import from SMS</h2>
+              <p className="text-xs text-slate-400">
+                Reading: {[...SMS_SOURCES.filter(s => enabled.includes(s.id)).map(s => s.shortLabel), ...customSenders].join(', ') || 'no sources'}
+              </p>
             </div>
           </div>
           <button
             onClick={onClose}
+            aria-label="Close"
             className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Device vs Web Status */}
-        <div className="my-4 p-3.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-300 space-y-2">
-          <div className="flex items-center gap-2 font-semibold text-sky-400">
-            <Smartphone className="w-4 h-4" />
-            <span>{isNative ? 'Android APK Mode Active' : 'Web & Simulator Mode'}</span>
-          </div>
-          <p className="text-slate-400 leading-relaxed text-[11px]">
-            {isNative
-              ? 'Penny has native access to incoming bank SMS. Tapping Scan will query your inbox and extract financial transactions using privacy-first rules.'
-              : 'In web mode, you can paste bank SMS text directly or test sample bank SMS alerts to verify parsing before compiling to your APK.'}
-          </p>
-        </div>
-
-        {/* Native Scan Button (If running on APK) */}
-        {isNative && (
-          <div className="mb-4">
-            <button
-              onClick={handleScanDeviceSms}
-              disabled={loading}
-              className="w-full py-3 rounded-xl bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 text-white font-bold text-xs shadow-lg shadow-sky-500/20 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
-            >
-              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-              {loading ? 'Reading Device SMS...' : 'Scan Android SMS Inbox'}
-            </button>
+        {nothingEnabled && (
+          <div className="mt-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>
+              All SMS sources are switched off.{' '}
+              {onOpenSettings && <button className="underline font-semibold" onClick={onOpenSettings}>Choose sources in Settings</button>}
+            </span>
           </div>
         )}
 
-        {/* Result Feedback */}
-        {result && (
-          <div className="mb-4 p-3.5 rounded-xl bg-slate-900 border border-emerald-500/30 text-xs space-y-1">
-            <div className="flex items-center gap-2 font-bold text-emerald-400">
-              <Check className="w-4 h-4" />
-              <span>SMS processed successfully!</span>
+        {/* Native scan */}
+        {isNative ? (
+          <div className="my-4">
+            <button
+              onClick={handleScanDeviceSms}
+              disabled={loading || nothingEnabled}
+              className="w-full py-3 rounded-xl bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 text-white font-bold text-xs shadow-lg shadow-sky-500/20 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+              {loading ? 'Reading your SMS...' : 'Scan SMS inbox'}
+            </button>
+            <p className="text-[11px] text-slate-500 mt-2">
+              Checks your latest 300 messages. Only alerts from the sources above are sent to Penny.
+            </p>
+          </div>
+        ) : (
+          <div className="my-4 p-3.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-300 space-y-1">
+            <div className="flex items-center gap-2 font-semibold text-sky-400">
+              <Smartphone className="w-4 h-4" />
+              <span>Scanning works in the Penny Android app</span>
             </div>
-            <p className="text-[11px] text-slate-400">
-              Scanned: {result.scanned} | Imported: {result.imported} new transactions | Ignored (OTPs / balances): {result.ignored}
+            <p className="text-slate-400 text-[11px]">
+              In the browser you can paste an alert below to import it.
             </p>
           </div>
         )}
 
-        {/* Paste or Sample SMS Tester */}
+        {/* Result */}
+        {result && (
+          <div className="mb-4 p-3.5 rounded-xl bg-slate-900 border border-emerald-500/30 text-xs space-y-1">
+            <div className="flex items-center gap-2 font-bold text-emerald-400">
+              <Check className="w-4 h-4" />
+              <span>
+                {result.imported > 0
+                  ? `Imported ${result.imported} new transaction${result.imported === 1 ? '' : 's'}`
+                  : 'No new transactions found'}
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-400">
+              {result.scanned} messages checked · {result.fromYourSources} from your sources
+              {result.alreadyImported ? ` · ${result.alreadyImported} already imported` : ''}
+              {result.ignored ? ` · ${result.ignored} skipped (OTPs, balances, failed or promo)` : ''}
+            </p>
+          </div>
+        )}
+
+        {/* Paste */}
         <div className="space-y-3 pt-2 border-t border-slate-800">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-300">Paste SMS Alert</span>
+            <span className="text-xs font-bold text-slate-300">Paste an SMS alert</span>
             <button
               type="button"
-              onClick={handleLoadSamples}
+              onClick={handleLoadDemo}
               disabled={loading}
               className="text-[11px] font-semibold text-sky-400 hover:text-sky-300"
             >
-              Test with Sample Bank SMS
+              Load demo alerts
             </button>
           </div>
 
           <form onSubmit={handleImportPasted} className="space-y-2">
-            <input
-              type="text"
-              value={senderName}
-              onChange={(e) => setSenderName(e.target.value)}
-              placeholder="Sender (e.g. CHASE, WELLS, HDFC)"
-              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"
-            />
+            <select
+              value={pasteSource}
+              onChange={(e) => setPasteSource(e.target.value)}
+              disabled={sourceOptions.length === 0}
+              aria-label="Who sent this SMS"
+              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-sky-500"
+            >
+              {sourceOptions.length === 0 && <option value="">No sources switched on</option>}
+              {sourceOptions.map(o => <option key={o.value} value={o.value}>From: {o.label}</option>)}
+            </select>
             <textarea
-              rows={3}
+              rows={4}
               value={pastedSms}
               onChange={(e) => setPastedSms(e.target.value)}
-              placeholder="e.g. A/c *1234 debited by USD 45.20 at WALMART on 05-Nov. Avail Bal: USD 2,410.00"
+              placeholder="e.g. Your A/C 01XXXX0012 has been debited by NPR 1,500.00 for Bhatbhateni. Avl Bal: NPR 25,340.50 -MBL"
               className="w-full bg-slate-900 border border-slate-700 rounded-lg p-3 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500 font-mono"
             />
+            <p className="text-[11px] text-slate-500">Paste several messages at once by leaving a blank line between them.</p>
             <button
               type="submit"
-              disabled={loading || !pastedSms.trim()}
+              disabled={loading || !pastedSms.trim() || !pasteSource}
               className="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
             >
               <Send className="w-3.5 h-3.5" />
-              {loading ? 'Processing...' : 'Parse & Import SMS'}
+              {loading ? 'Processing...' : 'Import'}
             </button>
           </form>
         </div>

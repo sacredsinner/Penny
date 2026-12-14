@@ -1,20 +1,20 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
+import { isNative } from '../services/smsService';
+import { SMS_SOURCES } from '../../netlify/functions/utils/smsSources.js';
 import {
-  Mail,
+  MessageSquare,
   ShieldCheck,
-  Trash2,
-  RefreshCw,
-  ExternalLink,
   Lock,
   Database,
   CheckCircle,
-  AlertTriangle
+  Smartphone,
+  Save
 } from 'lucide-react';
 
 export function SettingsPage({
-  onOpenGmailModal,
+  onOpenSmsModal,
   onResetData,
   onTriggerDemoSync
 }) {
@@ -22,15 +22,47 @@ export function SettingsPage({
   const [clearing, setClearing] = useState(false);
   const [clearingDemo, setClearingDemo] = useState(false);
 
-  const isConnected = user?.gmailConfig?.isConnected;
+  const saved = user?.smsConfig || { enabledSources: SMS_SOURCES.map(s => s.id), customSenders: [], autoImport: true };
+  const [enabled, setEnabled] = useState(saved.enabledSources);
+  const [customText, setCustomText] = useState((saved.customSenders || []).join(', '));
+  const [autoImport, setAutoImport] = useState(saved.autoImport !== false);
+  const [savingSources, setSavingSources] = useState(false);
+  const [savedNote, setSavedNote] = useState('');
+
+  useEffect(() => {
+    setEnabled(saved.enabledSources);
+    setCustomText((saved.customSenders || []).join(', '));
+    setAutoImport(saved.autoImport !== false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.smsConfig]);
+
+  const toggleSource = (id) => {
+    setSavedNote('');
+    setEnabled(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+  };
+
+  const handleSaveSources = async () => {
+    setSavingSources(true);
+    setSavedNote('');
+    try {
+      const customSenders = customText.split(/[,\n]/).map(s => s.trim()).filter(Boolean);
+      await api.sms.saveConfig({ enabledSources: enabled, customSenders, autoImport });
+      await refreshUser();
+      setSavedNote('Saved');
+    } catch (err) {
+      alert(`Could not save: ${err.message}`);
+    } finally {
+      setSavingSources(false);
+    }
+  };
 
   const handleClearImported = async () => {
-    if (!confirm('Are you sure you want to delete all transactions imported from Gmail? Manually entered transactions will remain.')) return;
+    if (!confirm('Delete all transactions imported from SMS? Manually entered transactions will remain.')) return;
     setClearing(true);
     try {
-      await api.gmail.deleteData('gmail');
+      await api.data.delete('sms');
       if (onResetData) onResetData();
-      alert('Gmail imported transactions deleted.');
+      alert('SMS-imported transactions deleted.');
     } catch (err) {
       alert(`Error: ${err.message}`);
     } finally {
@@ -39,10 +71,10 @@ export function SettingsPage({
   };
 
   const handleClearDemoData = async () => {
-    if (!confirm('Delete all simulated demo data?')) return;
+    if (!confirm('Delete all demo data?')) return;
     setClearingDemo(true);
     try {
-      await api.gmail.deleteData('demo');
+      await api.data.delete('demo');
       if (onResetData) onResetData();
       alert('Demo data removed.');
     } catch (err) {
@@ -66,13 +98,18 @@ export function SettingsPage({
     }
   };
 
+  const unsaved =
+    JSON.stringify([...enabled].sort()) !== JSON.stringify([...(saved.enabledSources || [])].sort()) ||
+    customText.split(/[,\n]/).map(s => s.trim()).filter(Boolean).join(',') !== (saved.customSenders || []).join(',') ||
+    autoImport !== (saved.autoImport !== false);
+
   return (
     <div className="space-y-6 pb-24 max-w-3xl mx-auto">
       {/* Title */}
       <div>
         <h1 className="text-xl font-extrabold text-white">Settings & Privacy</h1>
         <p className="text-xs text-slate-400 mt-1">
-          Manage your Gmail connection, privacy controls, and data storage
+          Choose which SMS alerts Penny reads, and manage your data
         </p>
       </div>
 
@@ -80,7 +117,7 @@ export function SettingsPage({
       <div className="glass-card rounded-2xl p-5 space-y-3">
         <h2 className="text-sm font-bold text-white flex items-center gap-2">
           <Lock className="w-4 h-4 text-emerald-400" />
-          Account & Authentication
+          Account
         </h2>
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
           <div>
@@ -96,58 +133,111 @@ export function SettingsPage({
         </div>
       </div>
 
-      {/* Gmail Connection Controls */}
+      {/* SMS Sources */}
       <div className="glass-card rounded-2xl p-5 space-y-4">
         <h2 className="text-sm font-bold text-white flex items-center gap-2">
-          <Mail className="w-4 h-4 text-emerald-400" />
-          Gmail Connection Settings
+          <MessageSquare className="w-4 h-4 text-emerald-400" />
+          SMS Sources
         </h2>
+        <p className="text-[11px] text-slate-400 -mt-2">
+          Penny only reads messages from the senders switched on here. Everything else on your phone is skipped before anything is uploaded.
+        </p>
 
-        <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-400">Connection:</span>
-              {isConnected ? (
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                  Connected ({user?.gmailConfig?.email})
+        <div className="space-y-2">
+          {SMS_SOURCES.map(source => {
+            const on = enabled.includes(source.id);
+            return (
+              <label
+                key={source.id}
+                className={`flex items-center justify-between gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
+                  on ? 'bg-emerald-500/5 border-emerald-500/30' : 'bg-slate-900/60 border-slate-800'
+                }`}
+              >
+                <div className="text-xs">
+                  <p className="font-semibold text-slate-200">{source.label}</p>
+                  <p className="text-[11px] text-slate-400">{source.kind === 'bank' ? 'Bank account alerts' : 'Digital wallet alerts'}</p>
+                </div>
+                <span className="relative inline-flex items-center">
+                  <input
+                    type="checkbox"
+                    className="sr-only peer"
+                    checked={on}
+                    onChange={() => toggleSource(source.id)}
+                    aria-label={`Import ${source.label} SMS`}
+                  />
+                  <span className="w-10 h-6 rounded-full bg-slate-700 peer-checked:bg-emerald-500 transition-colors"></span>
+                  <span className="absolute left-1 top-1 w-4 h-4 rounded-full bg-white transition-transform peer-checked:translate-x-4"></span>
                 </span>
-              ) : (
-                <span className="text-xs font-semibold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20">
-                  Not Connected
-                </span>
-              )}
-            </div>
-            {user?.gmailConfig?.lastSync && (
-              <p className="text-[11px] text-slate-400 mt-1">
-                Last sync: {new Date(user.gmailConfig.lastSync).toLocaleString()}
-              </p>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={onOpenGmailModal}
-              className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all shadow-md shadow-emerald-500/20"
-            >
-              {isConnected ? 'Manage Sync' : 'Connect Gmail'}
-            </button>
-          </div>
+              </label>
+            );
+          })}
         </div>
+
+        <div className="space-y-1.5">
+          <label htmlFor="customSenders" className="text-xs font-semibold text-slate-300">Other sender IDs (optional)</label>
+          <input
+            id="customSenders"
+            value={customText}
+            onChange={e => { setCustomText(e.target.value); setSavedNote(''); }}
+            placeholder="e.g. NABIL, NICASIA"
+            className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-200 placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+          />
+          <p className="text-[11px] text-slate-500">
+            Comma-separated. Use this if your bank's sender name isn't matched, or to add another bank or wallet.
+          </p>
+        </div>
+
+        <label className="flex items-center justify-between gap-3 text-xs p-3 rounded-xl bg-slate-900/60 border border-slate-800 cursor-pointer">
+          <div>
+            <p className="font-semibold text-slate-200">Import new alerts automatically</p>
+            <p className="text-[11px] text-slate-400">While the Penny app is open on your phone</p>
+          </div>
+          <input
+            type="checkbox"
+            checked={autoImport}
+            onChange={e => { setAutoImport(e.target.checked); setSavedNote(''); }}
+            className="w-4 h-4 accent-emerald-500"
+          />
+        </label>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={handleSaveSources}
+            disabled={savingSources || !unsaved}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all disabled:opacity-40"
+          >
+            <Save className="w-3.5 h-3.5" />
+            {savingSources ? 'Saving...' : 'Save sources'}
+          </button>
+          {savedNote && !unsaved && <span className="text-[11px] text-emerald-400 font-semibold">{savedNote}</span>}
+          <button
+            onClick={onOpenSmsModal}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors"
+          >
+            <Smartphone className="w-3.5 h-3.5" />
+            {isNative ? 'Scan SMS now' : 'Import SMS'}
+          </button>
+        </div>
+
+        {user?.smsConfig?.lastSync && (
+          <p className="text-[11px] text-slate-500">
+            Last import: {new Date(user.smsConfig.lastSync).toLocaleString()}
+          </p>
+        )}
 
         {/* Demo Mode Trigger */}
         <div className="p-3.5 rounded-xl bg-indigo-950/30 border border-indigo-500/30 flex items-center justify-between gap-3">
           <div className="text-xs">
-            <span className="font-bold text-indigo-300">Simulate Gmail Imports (Demo Data)</span>
+            <span className="font-bold text-indigo-300">Try with sample alerts (demo data)</span>
             <p className="text-slate-400 text-[11px]">
-              Load realistic bank alerts from Chase, PayPal, Apple, etc., to test the rule-based parser without Google OAuth.
+              Imports example MBL, eSewa and Khalti messages so you can see how parsing and reports work.
             </p>
           </div>
           <button
             onClick={onTriggerDemoSync}
             className="shrink-0 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition-colors"
           >
-            Run Demo Sync
+            Load demo
           </button>
         </div>
       </div>
@@ -162,8 +252,8 @@ export function SettingsPage({
         <div className="space-y-3">
           <div className="flex items-center justify-between text-xs p-3 rounded-xl bg-slate-900/60 border border-slate-800">
             <div>
-              <p className="font-semibold text-slate-200">Delete Gmail Imported Data</p>
-              <p className="text-[11px] text-slate-400">Erases transactions imported from Gmail. Manual entries are kept.</p>
+              <p className="font-semibold text-slate-200">Delete SMS-Imported Data</p>
+              <p className="text-[11px] text-slate-400">Erases transactions imported from SMS. Manual entries are kept.</p>
             </div>
             <button
               onClick={handleClearImported}
@@ -177,7 +267,7 @@ export function SettingsPage({
           <div className="flex items-center justify-between text-xs p-3 rounded-xl bg-slate-900/60 border border-slate-800">
             <div>
               <p className="font-semibold text-slate-200">Delete Demo Data</p>
-              <p className="text-[11px] text-slate-400">Removes all simulated demo transactions.</p>
+              <p className="text-[11px] text-slate-400">Removes all sample demo transactions.</p>
             </div>
             <button
               onClick={handleClearDemoData}
@@ -204,28 +294,28 @@ export function SettingsPage({
         </div>
       </div>
 
-      {/* Privacy Architecture Summary */}
+      {/* Privacy */}
       <div className="glass-card rounded-2xl p-5 space-y-3">
         <h2 className="text-sm font-bold text-white flex items-center gap-2">
           <ShieldCheck className="w-4 h-4 text-emerald-400" />
-          Technical & Privacy Architecture
+          Privacy
         </h2>
         <div className="text-xs text-slate-400 space-y-2 leading-relaxed">
           <div className="flex items-start gap-2">
             <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-            <span><strong>No Password Storage:</strong> Penny authenticates via official Google OAuth 2.0 with strict read-only permissions (<code className="text-emerald-400">gmail.readonly</code>). Your Google password is never requested or stored.</span>
+            <span><strong>Filtered on your phone:</strong> only messages from the sources above are sent to Penny. Personal texts and other senders never leave your device.</span>
           </div>
           <div className="flex items-start gap-2">
             <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-            <span><strong>Token Protection:</strong> OAuth tokens are encrypted at rest using AES-256-GCM encryption.</span>
+            <span><strong>Codes ignored:</strong> OTPs, PINs and verification codes are skipped, as are failed transactions and promotions.</span>
           </div>
           <div className="flex items-start gap-2">
             <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-            <span><strong>Zero Raw Body Storage:</strong> Full email contents are discarded immediately after rule-based parsing. Only metadata (amount, merchant, date) is saved.</span>
+            <span><strong>Minimal storage:</strong> Penny keeps the amount, date, merchant, reference and a short excerpt of the alert to help you review it.</span>
           </div>
           <div className="flex items-start gap-2">
             <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-            <span><strong>Strict User Ownership:</strong> Every backend request validates your JWT and isolates data strictly by user ID. Cross-user access is impossible.</span>
+            <span><strong>Your data only:</strong> every request is checked against your login, and data is kept separate per account.</span>
           </div>
         </div>
       </div>
