@@ -16,6 +16,12 @@ It also runs as a web app (PWA), where you can paste alerts or add entries by ha
   texts and other senders never leave the device.
 - **Scan or automatic:** scan the latest 300 messages at any time, or let Penny import new
   alerts automatically while the app is open.
+- **Auto-forward (no Penny app needed):** in Settings, create a private forwarding link and
+  paste it into an SMS-forwarder app from the Play Store (for example *SMS Forwarder* by
+  Zerogic) with a rule for your bank and wallet senders. Each new alert is sent to
+  `POST /api/sms/inbound/<key>` and imported automatically. JSON, form and plain-text bodies
+  are accepted; add `?from=MBL` to the link if the app doesn't send the sender. Only a hash
+  of the key is stored; create a new link at any time to revoke the old one.
 - **Paste in the browser:** paste one or more alerts (blank line between them) to import them.
 - **No duplicates:** each alert is imported once, whether it arrives live or turns up in a later scan.
 

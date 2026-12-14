@@ -1,7 +1,7 @@
 // On the web the API is on the same site ('/api'). The Android APK has no
 // server of its own, so it is built with VITE_API_BASE_URL pointing at the
 // deployed site, e.g. https://your-project.vercel.app
-const API_ORIGIN = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
+export const API_ORIGIN = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
 export const API_BASE = `${API_ORIGIN}/api`;
 
 function getToken() {
@@ -49,7 +49,9 @@ export const api = {
     getConfig: () => request('/sms/config'),
     saveConfig: (config) => request('/sms/config', { method: 'POST', body: JSON.stringify(config) }),
     sync: (messages) => request('/sms/sync', { method: 'POST', body: JSON.stringify({ messages }) }),
-    demo: () => request('/sms/demo', { method: 'POST' })
+    demo: () => request('/sms/demo', { method: 'POST' }),
+    createForwarding: (timeZone) => request('/sms/forwarding', { method: 'POST', body: JSON.stringify({ timeZone }) }),
+    disableForwarding: () => request('/sms/forwarding', { method: 'DELETE' })
   },
   data: {
     delete: (sourceOnly) => request('/data/delete', { method: 'POST', body: JSON.stringify({ sourceOnly }) })

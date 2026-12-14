@@ -1,6 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { api } from './api';
-import { matchSmsSource } from '../../netlify/functions/utils/smsSources.js';
+import { matchSmsSource, smsMessageId } from '../../netlify/functions/utils/smsSources.js';
 
 export const isNative = Capacitor.isNativePlatform();
 
@@ -8,16 +8,6 @@ export const isNative = Capacitor.isNativePlatform();
 function localDateOf(ts) {
   const d = new Date(Number(ts) || Date.now());
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-/** Short stable hash (FNV-1a) used as the message id. */
-function hashId(text) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return h.toString(36);
 }
 
 /**
@@ -31,7 +21,7 @@ export function filterToSources(messages, smsConfig) {
       const localDate = localDateOf(m.date);
       return {
         // Same id whether the alert arrives live or is found later in an inbox scan
-        id: `${localDate}_${hashId(`${m.sender}|${m.body}`)}`,
+        id: smsMessageId(m.sender, m.body, localDate),
         sender: m.sender,
         body: m.body,
         date: m.date,

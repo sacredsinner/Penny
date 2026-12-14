@@ -13,6 +13,7 @@
  *   penny:email:<email>      userId (claimed with SET NX so emails stay unique)
  *   penny:txs:<userId>       hash  txId -> transaction
  *   penny:goal:<userId>      budget goal
+ *   penny:fwd:<keyHash>      userId for an SMS forwarding link (only the hash is stored)
  */
 
 import fs from 'fs';
@@ -41,7 +42,8 @@ const K = {
   user: (id) => `penny:user:${id}`,
   email: (email) => `penny:email:${email}`,
   txs: (userId) => `penny:txs:${userId}`,
-  goal: (userId) => `penny:goal:${userId}`
+  goal: (userId) => `penny:goal:${userId}`,
+  forward: (keyHash) => `penny:fwd:${keyHash}`
 };
 
 const parse = (value) => (value == null ? null : typeof value === 'string' ? JSON.parse(value) : value);
@@ -67,7 +69,16 @@ function createRedisBackend(redis) {
       await redis.set(K.user(user.id), JSON.stringify(user));
     },
     async removeUser(user) {
-      await redis.del(K.user(user.id), K.email(user.email), K.txs(user.id), K.goal(user.id));
+      const keys = [K.user(user.id), K.email(user.email), K.txs(user.id), K.goal(user.id)];
+      if (user.smsForwarding?.keyHash) keys.push(K.forward(user.smsForwarding.keyHash));
+      await redis.del(...keys);
+    },
+    async setForwardKey(userId, newHash, oldHash) {
+      if (oldHash) await redis.del(K.forward(oldHash));
+      if (newHash) await redis.set(K.forward(newHash), userId);
+    },
+    async getUserIdByForwardKey(keyHash) {
+      return (await redis.get(K.forward(keyHash))) || null;
     },
 
     async listTxs(userId) {
@@ -151,6 +162,13 @@ function createFileBackend(filePath) {
       const i = db.users.findIndex(u => u.id === user.id);
       if (i === -1) db.users.push(user); else db.users[i] = user;
       write();
+    },
+    async setForwardKey() {
+      // The key hash lives on the user record; nothing else to index locally
+    },
+    async getUserIdByForwardKey(keyHash) {
+      const u = read().users.find(x => x.smsForwarding?.keyHash === keyHash);
+      return u ? u.id : null;
     },
     async removeUser(user) {
       const db = read();

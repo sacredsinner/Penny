@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 import { isNative } from '../services/smsService';
 import { SMS_SOURCES } from '../../netlify/functions/utils/smsSources.js';
+import { SmsForwardingCard } from '../components/SmsForwardingCard';
 import {
   MessageSquare,
   ShieldCheck,
@@ -241,6 +242,8 @@ export function SettingsPage({
           </button>
         </div>
       </div>
+
+      <SmsForwardingCard />
 
       {/* Data Management & Deletion */}
       <div className="glass-card rounded-2xl p-5 space-y-4">

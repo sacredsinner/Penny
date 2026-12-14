@@ -81,3 +81,46 @@ export function matchSmsSource(sender, config) {
 export function sourceLabel(id) {
   return SMS_SOURCES.find(s => s.id === id)?.shortLabel || 'SMS';
 }
+
+/** Short stable hash (FNV-1a, base36). */
+function fnv1a(text) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(36);
+}
+
+/**
+ * Message id used for duplicate detection. The same alert gets the same id
+ * whether it is scanned on the phone, arrives live, or is forwarded.
+ */
+export function smsMessageId(sender, body, localDate) {
+  const cleanBody = String(body || '').replace(/\s+/g, ' ').trim();
+  return `${localDate}_${fnv1a(`${String(sender || '').trim()}|${cleanBody}`)}`;
+}
+
+// Words in the message itself that identify the source, used when a
+// forwarding app does not pass the sender along.
+const BODY_HINTS = [
+  { id: 'MBL', pattern: /\b(machh?apuchh?h?re|-\s?MBL\b|MBL\s+(?:alert|bank)|machbank)/i },
+  { id: 'ESEWA', pattern: /\be-?sewa\b/i },
+  { id: 'KHALTI', pattern: /\b(khalti|ime\s*pay)\b/i }
+];
+
+/**
+ * Like matchSmsSource, but when the sender is missing or unrecognised it looks
+ * for the source's name in the message text. Only enabled sources count.
+ */
+export function matchSmsSourceWithBody(sender, body, config) {
+  const bySender = matchSmsSource(sender, config);
+  if (bySender) return bySender;
+  const cfg = normaliseSmsConfig(config);
+  // A personal phone number is never treated as a bank or wallet
+  if (/^\+?\d{7,15}$/.test(String(sender || '').trim())) return null;
+  for (const hint of BODY_HINTS) {
+    if (cfg.enabledSources.includes(hint.id) && hint.pattern.test(String(body || ''))) return hint.id;
+  }
+  return null;
+}

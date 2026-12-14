@@ -12,7 +12,9 @@ import {
   deleteUserTransactions,
   batchCreateTransactions,
   getGoal,
-  saveGoal
+  saveGoal,
+  setForwardingKey,
+  findUserByForwardingKey
 } from './utils/db.js';
 import {
   hashPassword,
@@ -20,8 +22,10 @@ import {
   generateToken,
   authenticateRequest
 } from './utils/auth.js';
+import crypto from 'crypto';
 import { parseSmsToTransaction, suggestCategory } from './utils/smsParser.js';
-import { normaliseSmsConfig, matchSmsSource } from './utils/smsSources.js';
+import { normaliseSmsConfig, matchSmsSource, matchSmsSourceWithBody, smsMessageId } from './utils/smsSources.js';
+import { parseInboundPayload, localDateIn } from './utils/smsInbound.js';
 import {
   calculateGoalMetrics,
   aggregateReports
@@ -46,26 +50,34 @@ const SAMPLE_SMS = [
 ];
 
 function publicUser(user) {
+  const fwd = user.smsForwarding;
   return {
     id: user.id,
     email: user.email,
     name: user.name,
-    smsConfig: normaliseSmsConfig(user.smsConfig)
+    smsConfig: normaliseSmsConfig(user.smsConfig),
+    smsForwarding: fwd?.keyHash
+      ? { enabled: true, createdAt: fwd.createdAt, lastReceivedAt: fwd.lastReceivedAt || null, receivedCount: fwd.receivedCount || 0 }
+      : { enabled: false }
   };
 }
+
+const hashKey = (key) => crypto.createHash('sha256').update(String(key)).digest('hex');
 
 /**
  * Parses SMS messages, keeping only those from the user's enabled sources,
  * and saves new transactions. Returns counts for the UI.
  */
-async function importSms(user, messages, { source = 'sms' } = {}) {
+async function importSms(user, messages, { source = 'sms', matchBody = false } = {}) {
   const config = normaliseSmsConfig(user.smsConfig);
   const parsed = [];
   let skippedSender = 0;
   let ignored = 0;
 
   for (const sms of messages.slice(0, 1000)) {
-    const smsSource = matchSmsSource(sms.sender, config);
+    const smsSource = matchBody
+      ? matchSmsSourceWithBody(sms.sender, sms.body, config)
+      : matchSmsSource(sms.sender, config);
     if (!smsSource) { skippedSender++; continue; }
     const tx = parseSmsToTransaction({
       id: sms.id,
@@ -126,6 +138,7 @@ export async function handler(event, context) {
   }
   const method = event.httpMethod.toUpperCase();
   const headers = event.headers || {};
+  const rawBody = event.body || null;
   let body = {};
   if (event.body) {
     try {
@@ -192,6 +205,51 @@ export async function handler(event, context) {
     }
 
     // ==========================================
+    // SMS FORWARDING LINK (public; the secret key in the path identifies the account)
+    // POST/GET /api/sms/inbound/<key>
+    // ==========================================
+    const inbound = path.match(/^\/api\/sms\/inbound\/([A-Za-z0-9_-]{20,100})\/?$/);
+    if (inbound && ['POST', 'GET', 'PUT'].includes(method)) {
+      const owner = await findUserByForwardingKey(hashKey(inbound[1]));
+      if (!owner) {
+        return jsonResponse(401, { error: 'This forwarding link is not valid. Create a new one in Penny → Settings.' });
+      }
+
+      const contentType = headers['content-type'] || headers['Content-Type'] || '';
+      const items = parseInboundPayload(rawBody, contentType, query);
+      if (items.length === 0) {
+        return jsonResponse(400, { error: 'No SMS text found in the request.' });
+      }
+
+      const timeZone = owner.smsForwarding?.timeZone;
+      const messages = items.map(m => {
+        const localDate = localDateIn(m.date, timeZone);
+        return { ...m, localDate, id: smsMessageId(m.sender, m.body, localDate) };
+      });
+
+      const result = await importSms(owner, messages, { matchBody: true });
+
+      const fresh = await findUserById(owner.id);
+      await updateUser(owner.id, {
+        smsForwarding: {
+          ...fresh.smsForwarding,
+          lastReceivedAt: new Date().toISOString(),
+          receivedCount: (fresh.smsForwarding?.receivedCount || 0) + messages.length
+        }
+      });
+
+      // Always 200 for a valid link, so forwarder apps don't keep retrying messages Penny chose to skip
+      return jsonResponse(200, {
+        ok: true,
+        received: messages.length,
+        imported: result.imported,
+        alreadyImported: result.alreadyImported,
+        ignored: result.ignored,
+        notFromYourSources: result.skippedOtherSenders
+      });
+    }
+
+    // ==========================================
     // AUTHENTICATED ROUTES
     // (Enforce User Ownership On Every Request)
     // ==========================================
@@ -228,6 +286,26 @@ export async function handler(event, context) {
       });
       await updateUser(user.id, { smsConfig: next });
       return jsonResponse(200, { success: true, smsConfig: next });
+    }
+
+    // POST /api/sms/forwarding  { timeZone }  → creates (or replaces) the forwarding link
+    if (method === 'POST' && path === '/api/sms/forwarding') {
+      const key = `pf_${crypto.randomBytes(24).toString('base64url')}`;
+      const timeZone = typeof body.timeZone === 'string' && body.timeZone.length < 64 ? body.timeZone : 'Asia/Kathmandu';
+      const updated = await setForwardingKey(user.id, hashKey(key), { timeZone });
+      return jsonResponse(200, {
+        success: true,
+        // Shown once: only a hash is stored, so a lost link has to be replaced
+        key,
+        path: `/api/sms/inbound/${key}`,
+        smsForwarding: publicUser(updated).smsForwarding
+      });
+    }
+
+    // DELETE /api/sms/forwarding  → turns the link off
+    if (method === 'DELETE' && path === '/api/sms/forwarding') {
+      const updated = await setForwardingKey(user.id, null);
+      return jsonResponse(200, { success: true, smsForwarding: publicUser(updated).smsForwarding });
     }
 
     // POST /api/sms/sync  { messages: [{ id, sender, body, date, localDate }] }

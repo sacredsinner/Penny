@@ -53,6 +53,34 @@ export async function updateUser(id, updates) {
   return updated;
 }
 
+/**
+ * Turns the SMS forwarding link on (with a new key) or off (keyHash = null).
+ * Only a SHA-256 hash of the key is stored.
+ */
+export async function setForwardingKey(userId, keyHash, extra = {}) {
+  const db = await getBackend();
+  const user = await db.getUserById(userId);
+  if (!user) return null;
+  const oldHash = user.smsForwarding?.keyHash || null;
+  const smsForwarding = keyHash
+    ? { keyHash, createdAt: new Date().toISOString(), lastReceivedAt: null, receivedCount: 0, ...extra }
+    : null;
+  const updated = { ...user, smsForwarding, updatedAt: new Date().toISOString() };
+  await db.putUser(updated);
+  await db.setForwardKey(userId, keyHash, oldHash);
+  return updated;
+}
+
+export async function findUserByForwardingKey(keyHash) {
+  if (!keyHash) return null;
+  const db = await getBackend();
+  const id = await db.getUserIdByForwardKey(keyHash);
+  if (!id) return null;
+  const user = await db.getUserById(id);
+  // Guard against a stale index entry
+  return user && user.smsForwarding?.keyHash === keyHash ? user : null;
+}
+
 export async function deleteUser(id) {
   const db = await getBackend();
   const user = await db.getUserById(id);
