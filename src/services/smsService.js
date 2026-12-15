@@ -33,6 +33,15 @@ export function filterToSources(messages, smsConfig) {
 export const smsService = {
   isAvailable: () => isNative && Boolean(Capacitor.Plugins.SmsReader),
 
+  /** 'granted' | 'prompt' | 'prompt-with-rationale' | 'denied' (checked fresh each time). */
+  checkPermission: async () => {
+    if (!smsService.isAvailable()) return 'denied';
+    const res = await Capacitor.Plugins.SmsReader.checkSmsPermission();
+    return res.sms;
+  },
+
+  openAppSettings: () => Capacitor.Plugins.SmsReader.openAppSettings(),
+
   readInbox: async (limit = 300) => {
     if (!smsService.isAvailable()) {
       throw new Error('Reading SMS is only available in the Penny Android app.');

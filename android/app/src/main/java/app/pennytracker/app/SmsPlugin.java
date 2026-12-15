@@ -2,6 +2,8 @@ package app.pennytracker.app;
 
 import android.Manifest;
 import android.content.ContentResolver;
+import android.content.Intent;
+import android.provider.Settings;
 import android.database.Cursor;
 import android.net.Uri;
 
@@ -19,6 +21,8 @@ import com.getcapacitor.annotation.PermissionCallback;
  * Reads bank / wallet SMS for Penny.
  * - readInboxSms({ limit }): latest messages from the inbox (asks for SMS permission first)
  * - "smsReceived" event: new messages while the app is running (see SmsReceiver)
+ * - checkSmsPermission(): "granted" | "prompt" | "prompt-with-rationale" | "denied"
+ * - openAppSettings(): opens Penny's page in Android Settings (after a permanent denial)
  * Filtering to the user's chosen senders happens in the app before anything is uploaded.
  */
 @CapacitorPlugin(
@@ -52,12 +56,34 @@ public class SmsPlugin extends Plugin {
         readMessages(call);
     }
 
+    /** Current SMS permission state, checked fresh every time (never cached). */
+    @PluginMethod
+    public void checkSmsPermission(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("sms", getPermissionState("sms").toString());
+        call.resolve(ret);
+    }
+
+    /** Opens Penny's App info page so the user can turn SMS permission back on. */
+    @PluginMethod
+    public void openAppSettings(PluginCall call) {
+        Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+        intent.setData(Uri.fromParts("package", getContext().getPackageName(), null));
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        getContext().startActivity(intent);
+        call.resolve();
+    }
+
     @PermissionCallback
     private void smsPermissionCallback(PluginCall call) {
-        if (getPermissionState("sms") == PermissionState.GRANTED) {
+        PermissionState state = getPermissionState("sms");
+        if (state == PermissionState.GRANTED) {
             readMessages(call);
+        } else if (state == PermissionState.DENIED) {
+            // "Don't ask again" / denied twice: Android will not show the prompt any more
+            call.reject("SMS permission is turned off for Penny.", "PERMISSION_DENIED_PERMANENTLY");
         } else {
-            call.reject("Permission to read SMS was denied. Allow SMS for Penny in Android Settings > Apps > Penny > Permissions.");
+            call.reject("Penny needs SMS permission to read your bank and wallet alerts.", "PERMISSION_DENIED");
         }
     }
 
@@ -86,6 +112,10 @@ public class SmsPlugin extends Plugin {
                     count++;
                 }
             }
+        } catch (SecurityException e) {
+            // Permission revoked while the app was open
+            call.reject("SMS permission is no longer granted.", "PERMISSION_DENIED");
+            return;
         } catch (Exception e) {
             call.reject("Failed to read SMS: " + e.getMessage());
             return;

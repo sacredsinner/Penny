@@ -38,12 +38,38 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
   };
 
   const handleScanDeviceSms = async () => {
-    setLoading(true);
     setResult(null);
+
+    // Explain first, before Android shows its permission prompt
+    const state = await smsService.checkPermission().catch(() => 'prompt');
+    if (state === 'denied') {
+      if (confirm('SMS permission is turned off for Penny. Open Penny\'s settings to allow it (Permissions → SMS → Allow)?')) {
+        smsService.openAppSettings();
+      }
+      return;
+    }
+    if (state !== 'granted') {
+      const ok = confirm(
+        'Penny will ask Android for permission to read SMS.\n\n' +
+        'It only uses messages from the senders you chose in Settings (MBL, eSewa, Khalti). ' +
+        'Everything else, including OTPs and personal texts, stays on your phone.'
+      );
+      if (!ok) return;
+    }
+
+    setLoading(true);
     try {
       await finish(await smsService.scanAndImport(smsConfig, 300));
     } catch (err) {
-      alert(`SMS scan failed: ${err.message}`);
+      if (err?.code === 'PERMISSION_DENIED_PERMANENTLY') {
+        if (confirm('SMS permission is turned off for Penny. Open Penny\'s settings to allow it?')) {
+          smsService.openAppSettings();
+        }
+      } else if (err?.code === 'PERMISSION_DENIED') {
+        alert('Penny can\'t import alerts without SMS permission. You can still paste an alert below.');
+      } else {
+        alert(`SMS scan failed: ${err.message}`);
+      }
     } finally {
       setLoading(false);
     }
