@@ -163,7 +163,7 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
               {!loading ? 'Scan SMS inbox' : progress ? `Importing ${progress.done.toLocaleString()} of ${progress.total.toLocaleString()} alerts...` : 'Reading your SMS...'}
             </button>
             <p className="text-xs text-slate-400 mt-2">
-              Checks every message in your inbox. Only alerts from the sources above are sent to Penny; already-imported ones are skipped.
+              Checks every message in your inbox and keeps only alerts from the sources above. Already-imported ones are skipped.
             </p>
           </div>
         ) : (

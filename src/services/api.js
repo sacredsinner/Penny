@@ -1,3 +1,10 @@
+import { Capacitor } from '@capacitor/core';
+import { localApi } from './localApi';
+
+// The Android app is phone-only: data stays on the phone and there is no
+// server or sign-in. VITE_LOCAL_MODE=1 runs the website the same way (for testing).
+export const IS_LOCAL = Capacitor.isNativePlatform() || import.meta.env.VITE_LOCAL_MODE === '1';
+
 // On the web the API is on the same site ('/api'). The Android APK has no
 // server of its own, so it is built with VITE_API_BASE_URL pointing at the
 // deployed site, e.g. https://your-project.vercel.app
@@ -39,7 +46,7 @@ export async function request(endpoint, options = {}) {
   return data;
 }
 
-export const api = {
+const remoteApi = {
   auth: {
     login: (email, password) => request('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
     register: (email, password, name) => request('/auth/register', { method: 'POST', body: JSON.stringify({ email, password, name }) }),
@@ -81,3 +88,5 @@ export const api = {
     save: (goalData) => request('/budget-goals', { method: 'POST', body: JSON.stringify(goalData) })
   }
 };
+
+export const api = IS_LOCAL ? localApi : remoteApi;

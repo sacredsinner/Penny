@@ -16,7 +16,22 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // One fixed key for every build, so a new APK installs over the old one and
+    // the transactions stored on the phone are kept. (Without it each GitHub build
+    // gets a new random debug key and Android makes you uninstall first, which
+    // wipes the phone's data.) It is a debug key for this sideloaded app only.
+    signingConfigs {
+        pennyDebug {
+            storeFile file('penny-debug.keystore')
+            storePassword 'android'
+            keyAlias 'pennydebug'
+            keyPassword 'android'
+        }
+    }
     buildTypes {
+        debug {
+            signingConfig signingConfigs.pennyDebug
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'

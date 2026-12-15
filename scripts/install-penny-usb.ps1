@@ -71,7 +71,11 @@ try {
   $out = Invoke-Adb install -r $Apk
   Add-Content -Path $Log -Value $out
   if ($out -match 'INSTALL_FAILED_UPDATE_INCOMPATIBLE|signatures do not match|INSTALL_FAILED_VERSION_DOWNGRADE') {
-    Say 'An older Penny signed with a different key is installed. Removing it (your data is on the server)...' 'Yellow'
+    Say 'The Penny on your phone was signed with a different key, so it has to be removed first.' 'Yellow'
+    Say 'Removing it DELETES the transactions stored on the phone. If you have data there, answer N,' 'Yellow'
+    Say 'open Penny > Settings > Back up, then run this script again and restore afterwards.' 'Yellow'
+    $answer = Read-Host 'Remove the old Penny and install the new one? (y/N)'
+    if ($answer -notmatch '^(y|yes)$') { throw 'Cancelled. Nothing was changed on your phone.' }
     $null = Invoke-Adb uninstall $AppId
     $out = Invoke-Adb install $Apk
     Add-Content -Path $Log -Value $out

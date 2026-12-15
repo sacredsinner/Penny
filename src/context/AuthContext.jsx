@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { api } from '../services/api';
+import { api, IS_LOCAL } from '../services/api';
 
 const AuthContext = createContext(null);
 
@@ -11,7 +11,8 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     async function loadUser() {
-      if (!token) {
+      // Phone-only app: no sign-in, the data on this phone is yours
+      if (!token && !IS_LOCAL) {
         setLoading(false);
         return;
       }
@@ -47,6 +48,7 @@ export function AuthProvider({ children }) {
   };
 
   const logout = () => {
+    if (IS_LOCAL) return;
     localStorage.removeItem('penny_token');
     setToken(null);
     setUser(null);

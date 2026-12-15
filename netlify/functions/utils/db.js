@@ -1,4 +1,4 @@
-import { getBackend } from './storage.js';
+import { getBackend } from './backend.js';
 import { defaultSmsConfig } from './smsSources.js';
 
 /**

@@ -4,6 +4,7 @@ import { api } from '../services/api';
 import { smsService } from '../services/smsService';
 import { SMS_SOURCES } from '../../netlify/functions/utils/smsSources.js';
 import { SmsForwardingCard } from '../components/SmsForwardingCard';
+import { shareBackupFile, readJsonFile } from '../services/backupFile';
 import {
   MessageSquare,
   ShieldCheck,
@@ -11,7 +12,9 @@ import {
   Database,
   CheckCircle,
   Smartphone,
-  Save
+  Save,
+  Download,
+  Upload
 } from 'lucide-react';
 
 export function SettingsPage({
@@ -22,6 +25,38 @@ export function SettingsPage({
   const { user, logout, refreshUser } = useAuth();
   const [clearing, setClearing] = useState(false);
   const [clearingDemo, setClearingDemo] = useState(false);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const isLocal = Boolean(user?.isLocal);
+
+  const handleBackup = async () => {
+    setBackupBusy(true);
+    try {
+      const fileName = await shareBackupFile(await api.backup.export());
+      if (!smsService.isAvailable()) alert(`Saved ${fileName}.`);
+    } catch (err) {
+      if (!/cancel/i.test(err?.message || '')) alert(`Backup failed: ${err.message}`);
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const handleRestore = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!confirm('Restore this backup? It replaces all transactions, goals and settings on this phone.')) return;
+    setBackupBusy(true);
+    try {
+      const res = await api.backup.restore(await readJsonFile(file));
+      await refreshUser();
+      await onResetData?.();
+      alert(res.message);
+    } catch (err) {
+      alert(`Restore failed: ${err.message}`);
+    } finally {
+      setBackupBusy(false);
+    }
+  };
 
   const saved = user?.smsConfig || { enabledSources: SMS_SOURCES.map(s => s.id), customSenders: [], autoImport: true };
   const [enabled, setEnabled] = useState(saved.enabledSources);
@@ -114,7 +149,34 @@ export function SettingsPage({
         </p>
       </div>
 
-      {/* Account Info */}
+      {/* Phone-only storage */}
+      {isLocal ? (
+        <div className="glass-card rounded-2xl p-5 space-y-3">
+          <h2 className="text-sm font-bold text-white flex items-center gap-2">
+            <Smartphone className="w-4 h-4 text-emerald-400" />
+            Stored on this phone
+          </h2>
+          <p className="text-xs text-slate-400 leading-relaxed">
+            Penny keeps everything on this phone. No account, no sign-in, and no SMS or transactions are sent anywhere.
+            Uninstalling the app or clearing its storage deletes your data, so save a backup now and then.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={handleBackup}
+              disabled={backupBusy}
+              className="h-10 px-4 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-sm font-bold flex items-center gap-2 disabled:opacity-50"
+            >
+              <Download className="w-4 h-4" aria-hidden="true" />
+              Back up
+            </button>
+            <label className={`h-10 px-4 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-sm font-semibold flex items-center gap-2 cursor-pointer ${backupBusy ? 'opacity-50 pointer-events-none' : ''}`}>
+              <Upload className="w-4 h-4" aria-hidden="true" />
+              Restore
+              <input type="file" accept="application/json,.json" className="sr-only" onChange={handleRestore} />
+            </label>
+          </div>
+        </div>
+      ) : (
       <div className="glass-card rounded-2xl p-5 space-y-3">
         <h2 className="text-sm font-bold text-white flex items-center gap-2">
           <Lock className="w-4 h-4 text-emerald-400" />
@@ -133,6 +195,7 @@ export function SettingsPage({
           </button>
         </div>
       </div>
+      )}
 
       {/* SMS Sources */}
       <div className="glass-card rounded-2xl p-5 space-y-4">
@@ -141,7 +204,7 @@ export function SettingsPage({
           SMS Sources
         </h2>
         <p className="text-xs text-slate-400 -mt-2">
-          Penny only reads messages from the senders switched on here. Everything else on your phone is skipped before anything is uploaded.
+          Penny only reads messages from the senders switched on here. {isLocal ? 'Everything else is skipped, and nothing leaves your phone.' : 'Everything else on your phone is skipped before anything is uploaded.'}
         </p>
 
         <div className="space-y-2">
@@ -243,7 +306,7 @@ export function SettingsPage({
         </div>
       </div>
 
-      <SmsForwardingCard />
+      {!isLocal && <SmsForwardingCard />}
 
       {/* Data Management & Deletion */}
       <div className="glass-card rounded-2xl p-5 space-y-4">
@@ -284,7 +347,7 @@ export function SettingsPage({
           <div className="flex items-center justify-between text-xs p-3 rounded-xl bg-rose-500/5 border border-rose-500/20">
             <div>
               <p className="font-semibold text-rose-300">Reset All Transactions</p>
-              <p className="text-xs text-slate-400">Permanently clears all transactions from your account.</p>
+              <p className="text-xs text-slate-400">{isLocal ? 'Permanently clears all transactions from this phone.' : 'Permanently clears all transactions from your account.'}</p>
             </div>
             <button
               onClick={handleClearAll}
@@ -306,7 +369,9 @@ export function SettingsPage({
         <div className="text-xs text-slate-400 space-y-2 leading-relaxed">
           <div className="flex items-start gap-2">
             <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-            <span><strong>Filtered on your phone:</strong> only messages from the sources above are sent to Penny. Personal texts and other senders never leave your device.</span>
+            {isLocal
+              ? <span><strong>Stays on your phone:</strong> alerts are read and parsed on this phone and stored here. Nothing is uploaded.</span>
+              : <span><strong>Filtered on your phone:</strong> only messages from the sources above are sent to Penny. Personal texts and other senders never leave your device.</span>}
           </div>
           <div className="flex items-start gap-2">
             <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
@@ -318,7 +383,9 @@ export function SettingsPage({
           </div>
           <div className="flex items-start gap-2">
             <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-            <span><strong>Your data only:</strong> every request is checked against your login, and data is kept separate per account.</span>
+            {isLocal
+              ? <span><strong>Backups are yours:</strong> a backup file holds your transactions; keep it somewhere private.</span>
+              : <span><strong>Your data only:</strong> every request is checked against your login, and data is kept separate per account.</span>}
           </div>
         </div>
       </div>
