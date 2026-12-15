@@ -15,6 +15,13 @@ import {
   Save
 } from 'lucide-react';
 
+// A year from today, as a starting point when no deadline is saved yet
+function defaultDeadline() {
+  const d = new Date();
+  d.setFullYear(d.getFullYear() + 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 export function GoalsPage({ goal, onSaveGoal, loading }) {
   const { activeCurrency } = useAuth();
 
@@ -22,7 +29,7 @@ export function GoalsPage({ goal, onSaveGoal, loading }) {
   const [essentialExpenses, setEssentialExpenses] = useState(goal?.essentialExpenses || 2200);
   const [savingsTarget, setSavingsTarget] = useState(goal?.savingsTarget || 8000);
   const [currentSavings, setCurrentSavings] = useState(goal?.currentSavings || 2000);
-  const [deadline, setDeadline] = useState(goal?.deadline || '2027-06-30');
+  const [deadline, setDeadline] = useState(goal?.deadline || defaultDeadline());
   const [categoryLimits, setCategoryLimits] = useState(goal?.savedCategoryLimits || {});
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
@@ -33,7 +40,7 @@ export function GoalsPage({ goal, onSaveGoal, loading }) {
       setEssentialExpenses(goal.essentialExpenses || 0);
       setSavingsTarget(goal.savingsTarget || 0);
       setCurrentSavings(goal.currentSavings || 0);
-      setDeadline(goal.deadline || '');
+      setDeadline(goal.deadline || defaultDeadline());
       setCategoryLimits(goal.savedCategoryLimits || goal.suggestedLimits || {});
     }
   }, [goal]);
@@ -79,7 +86,8 @@ export function GoalsPage({ goal, onSaveGoal, loading }) {
         savingsTarget: parseFloat(savingsTarget) || 0,
         currentSavings: parseFloat(currentSavings) || 0,
         deadline,
-        categoryLimits
+        // All zeros means "not set": save nothing so the suggested limits apply
+        categoryLimits: Object.values(categoryLimits).some(v => Number(v) > 0) ? categoryLimits : {}
       });
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3000);
@@ -205,7 +213,7 @@ export function GoalsPage({ goal, onSaveGoal, loading }) {
               </label>
               <input
                 type="date"
-                required
+                
                 value={deadline}
                 onChange={(e) => setDeadline(e.target.value)}
                 className="w-full sm:w-1/2 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold text-white focus:outline-none focus:border-emerald-500"

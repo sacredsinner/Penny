@@ -27,6 +27,8 @@ export function Dashboard({
   onOpenSmsModal,
   onOpenReviewTab,
   onOpenGoalsTab,
+  onOpenTransactionsTab,
+  onOpenReportsTab,
   onEditTx,
   loading
 }) {
@@ -82,107 +84,117 @@ export function Dashboard({
     );
   }
 
+  // ---- This month, in the active currency (confirmed entries only) ----
+  const now = new Date();
+  const ym = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const thisMonth = ym(now);
+  const lastMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const lastMonth = ym(lastMonthDate);
+  const dayOfMonth = now.getDate();
+  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+
+  const net = (list) => list.reduce((sum, t) => sum + (t.type === 'expense' ? t.amount : t.type === 'refund' ? -t.amount : 0), 0);
+  const monthTxs = confirmedTxs.filter(t => (t.date || '').startsWith(thisMonth));
+  const spent = Math.max(0, net(monthTxs));
+  const income = monthTxs.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+  // Same days of last month, so the comparison is fair mid-month
+  const lastSoFar = Math.max(0, net(confirmedTxs.filter(t => (t.date || '').startsWith(lastMonth) && Number(t.date.slice(8, 10)) <= dayOfMonth)));
+  const change = lastSoFar > 0 ? Math.round(((spent - lastSoFar) / lastSoFar) * 100) : null;
+  const dailyAvg = spent / dayOfMonth;
+
+  // Budget: income minus what the savings goal needs this month
+  const hasBudget = goal?.monthlyIncome > 0;
+  const allowance = hasBudget ? Math.max(0, goal.monthlyIncome - (goal.monthlySavingsNeeded || 0)) : 0;
+  const left = allowance - spent;
+  const usedPct = allowance > 0 ? Math.min(100, Math.round((spent / allowance) * 100)) : 0;
+  const expectedPct = Math.round((dayOfMonth / daysInMonth) * 100);
+
+  // Top categories this month
+  const byCat = {};
+  monthTxs.filter(t => t.type === 'expense').forEach(t => {
+    byCat[t.category || 'General'] = (byCat[t.category || 'General'] || 0) + t.amount;
+  });
+  const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+  const catTotal = cats.reduce((s, [, v]) => s + v, 0);
+  const topCats = cats.slice(0, 5);
+
+  // Last 14 days of spending
+  const days = Array.from({ length: 14 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 13 + i);
+    const iso = `${ym(d)}-${String(d.getDate()).padStart(2, '0')}`;
+    return { iso, label: d.getDate(), weekday: d.toLocaleDateString(undefined, { weekday: 'narrow' }), total: 0 };
+  });
+  const dayIndex = new Map(days.map((d, i) => [d.iso, i]));
+  confirmedTxs.forEach(t => {
+    const i = dayIndex.get(t.date);
+    if (i !== undefined && t.type === 'expense') days[i].total += t.amount;
+  });
+  const maxDay = Math.max(1, ...days.map(d => d.total));
+  const monthName = now.toLocaleDateString(undefined, { month: 'long' });
+
   return (
-    <div className="space-y-6 pb-20">
-      {/* Metric Cards Grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {/* Net Cash Flow */}
-        <div className="glass-card p-4 rounded-2xl">
-          <div className="flex items-center justify-between text-slate-400 mb-2">
-            <span className="text-xs font-semibold">Net Cash Flow</span>
-            <div className={`p-1.5 rounded-lg ${currencyReport.netCashFlow >= 0 ? 'bg-emerald-500/10 text-emerald-400' : 'bg-rose-500/10 text-rose-400'}`}>
-              <Wallet className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-xl sm:text-2xl font-extrabold tracking-tight">
-            <span className={currencyReport.netCashFlow >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
-              {formatMoney(currencyReport.netCashFlow, activeCurrency)}
-            </span>
-          </div>
-          <span className="text-xs text-slate-400 mt-1 block">
-            {currencyReport.netCashFlow >= 0 ? 'Surplus this period' : 'Deficit this period'}
-          </span>
-        </div>
-
-        {/* Total Expenses */}
-        <div className="glass-card p-4 rounded-2xl">
-          <div className="flex items-center justify-between text-slate-400 mb-2">
-            <span className="text-xs font-semibold">Total Expenses</span>
-            <div className="p-1.5 rounded-lg bg-rose-500/10 text-rose-400">
-              <TrendingDown className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-xl sm:text-2xl font-extrabold text-rose-400 tracking-tight">
-            {formatMoney(currencyReport.totalExpenses, activeCurrency)}
-          </div>
-          <span className="text-xs text-slate-400 mt-1 block">
-            {currencyReport.totalRefunds > 0 ? `Net after ${formatMoney(currencyReport.totalRefunds, activeCurrency)} refunds` : 'Active spending'}
-          </span>
-        </div>
-
-        {/* Total Income */}
-        <div className="glass-card p-4 rounded-2xl">
-          <div className="flex items-center justify-between text-slate-400 mb-2">
-            <span className="text-xs font-semibold">Total Income</span>
-            <div className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-400">
-              <TrendingUp className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-xl sm:text-2xl font-extrabold text-emerald-400 tracking-tight">
-            {formatMoney(currencyReport.totalIncome, activeCurrency)}
-          </div>
-          <span className="text-xs text-slate-400 mt-1 block">
-            Deposits & earnings
-          </span>
-        </div>
-
-        {/* Savings Goal Status */}
-        <div
-          onClick={onOpenGoalsTab}
-          className="glass-card p-4 rounded-2xl cursor-pointer hover:border-slate-600 transition-colors"
-        >
-          <div className="flex items-center justify-between text-slate-400 mb-2">
-            <span className="text-xs font-semibold">Discretionary Budget</span>
-            <div className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-400">
-              <Target className="w-4 h-4" />
-            </div>
-          </div>
-          {goal?.monthlyIncome > 0 ? (
-            <>
-              <div className="text-xl sm:text-2xl font-extrabold text-indigo-400 tracking-tight">
-                {formatMoney(goal.remainingDiscretionaryBudget || 0, activeCurrency)}
-              </div>
-              <span className="text-xs text-slate-400 mt-1 block truncate">
-                {goal.isUnaffordable ? '⚠️ Goal exceeds income' : `${goal.monthsRemaining || 0} month${goal.monthsRemaining === 1 ? '' : 's'} left`}
-              </span>
-            </>
+    <div className="space-y-4 pb-20">
+      {/* This month */}
+      <section className="glass-card rounded-2xl p-5" aria-labelledby="spent-heading">
+        <p id="spent-heading" className="text-sm font-semibold text-slate-300">Spent in {monthName}</p>
+        <p className="mt-1 text-4xl font-extrabold tracking-tight text-white tabular-nums">
+          {formatMoney(spent, activeCurrency)}
+        </p>
+        <p className="mt-1 text-sm text-slate-400">
+          {change === null ? (
+            <>Averaging <span className="text-slate-200 font-semibold">{formatMoney(Math.round(dailyAvg), activeCurrency)}</span> a day</>
           ) : (
             <>
-              <div className="text-base font-bold text-indigo-300 mt-1">Set a budget</div>
-              <span className="text-xs text-slate-400 mt-1 block">Add your income in Goals →</span>
+              <span className={change > 0 ? 'text-rose-300 font-semibold' : 'text-emerald-300 font-semibold'}>
+                {change > 0 ? '▲' : change < 0 ? '▼' : ''} {Math.abs(change)}%
+              </span>{' '}
+              vs the same days last month · {formatMoney(Math.round(dailyAvg), activeCurrency)} a day
             </>
           )}
-        </div>
-      </div>
+        </p>
 
-      {/* Affordability Warning Banner (if goal is unaffordable) */}
-      {goal?.isUnaffordable && (
-        <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 flex items-start gap-3">
-          <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
-          <div className="flex-1 text-xs">
-            <span className="font-bold text-rose-200">Budget Warning: Savings Goal is Unaffordable</span>
-            <p className="text-rose-300/80 mt-1 leading-relaxed">
-              Your monthly savings target ({formatMoney(goal.monthlySavingsNeeded, activeCurrency)}/mo) plus essential expenses ({formatMoney(goal.essentialExpenses, activeCurrency)}) exceeds your monthly income ({formatMoney(goal.monthlyIncome, activeCurrency)}) by <strong className="text-rose-100">{formatMoney(goal.monthlyDeficit, activeCurrency)}/month</strong>.
+        {hasBudget ? (
+          <div className="mt-5">
+            <div className="flex items-baseline justify-between text-sm">
+              <span className={left >= 0 ? 'text-slate-200 font-semibold' : 'text-rose-300 font-semibold'}>
+                {left >= 0 ? `${formatMoney(Math.round(left), activeCurrency)} left` : `${formatMoney(Math.round(-left), activeCurrency)} over budget`}
+              </span>
+              <span className="text-slate-400">of {formatMoney(Math.round(allowance), activeCurrency)}</span>
+            </div>
+            <div className="relative mt-2 h-3 rounded-full bg-slate-800 overflow-hidden" role="img" aria-label={`${usedPct}% of this month's budget used, ${expectedPct}% of the month gone`}>
+              <div
+                className={`h-full rounded-full ${usedPct > expectedPct + 10 ? 'bg-rose-400' : usedPct > expectedPct ? 'bg-amber-400' : 'bg-emerald-400'}`}
+                style={{ width: `${usedPct}%` }}
+              />
+              <div className="absolute top-0 bottom-0 w-0.5 bg-slate-200/70" style={{ left: `${expectedPct}%` }} />
+            </div>
+            <p className="mt-1.5 text-xs text-slate-400">
+              The line marks today ({expectedPct}% of the month). {usedPct > expectedPct ? 'You\'re spending faster than the month is going.' : 'You\'re on track.'}
             </p>
-            <button
-              onClick={onOpenGoalsTab}
-              className="mt-2 text-rose-200 hover:text-white underline font-semibold"
-            >
-              Adjust your deadline or savings target in Goals →
-            </button>
+          </div>
+        ) : (
+          <button
+            onClick={onOpenGoalsTab}
+            className="mt-4 w-full h-11 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-semibold text-slate-100 flex items-center justify-center gap-2"
+          >
+            <Target className="w-4 h-4 text-indigo-300" aria-hidden="true" />
+            Set a monthly budget
+          </button>
+        )}
+
+        <div className="mt-5 grid grid-cols-2 gap-3 pt-4 border-t border-slate-800">
+          <div>
+            <p className="text-xs text-slate-400">Income in {monthName}</p>
+            <p className="text-lg font-bold text-emerald-300 tabular-nums">{formatMoney(income, activeCurrency)}</p>
+          </div>
+          <div>
+            <p className="text-xs text-slate-400">Left after spending</p>
+            <p className={`text-lg font-bold tabular-nums ${income - spent >= 0 ? 'text-slate-100' : 'text-rose-300'}`}>
+              {formatMoney(income - spent, activeCurrency)}
+            </p>
           </div>
         </div>
-      )}
+      </section>
 
       {/* Review Queue Alert Card */}
       {reviewTxs.length > 0 && (
@@ -209,61 +221,101 @@ export function Dashboard({
         </div>
       )}
 
-      {/* Recent Transactions List */}
-      <div className="glass-card rounded-2xl p-5">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h2 className="text-sm font-bold text-white">Recent Activity ({activeCurrency})</h2>
-            <p className="text-xs text-slate-400">From your SMS alerts and manual entries</p>
-          </div>
-          <button
-            onClick={onOpenAddModal}
-            className="shrink-0 flex items-center gap-1.5 h-9 px-3 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-sm font-bold whitespace-nowrap"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            Add
-          </button>
-        </div>
-
-        {recentTxs.length === 0 ? (
-          <div className="text-center py-12 px-4 rounded-xl border border-dashed border-slate-800">
-            <div className="w-12 h-12 mx-auto rounded-full bg-slate-900 flex items-center justify-center text-slate-400 mb-3">
-              <Wallet className="w-6 h-6" />
-            </div>
-            <h3 className="text-sm font-semibold text-slate-300">No transactions recorded yet</h3>
-            <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
-              Import your MBL, eSewa or Khalti SMS alerts, or add a transaction yourself.
+      {/* Affordability Warning Banner (if goal is unaffordable) */}
+      {goal?.isUnaffordable && (
+        <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 flex items-start gap-3">
+          <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+          <div className="flex-1 text-xs">
+            <span className="font-bold text-rose-200">Budget Warning: Savings Goal is Unaffordable</span>
+            <p className="text-rose-300/80 mt-1 leading-relaxed">
+              Your monthly savings target ({formatMoney(goal.monthlySavingsNeeded, activeCurrency)}/mo) plus essential expenses ({formatMoney(goal.essentialExpenses, activeCurrency)}) exceeds your monthly income ({formatMoney(goal.monthlyIncome, activeCurrency)}) by <strong className="text-rose-100">{formatMoney(goal.monthlyDeficit, activeCurrency)}/month</strong>.
             </p>
-            <div className="mt-4 flex items-center justify-center gap-2">
-              <button
-                onClick={onOpenSmsModal}
-                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold"
-              >
-                Import SMS
-              </button>
-              <button
-                onClick={onOpenAddModal}
-                className="px-3 py-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-semibold"
-              >
-                Add Manual
-              </button>
-            </div>
+            <button
+              onClick={onOpenGoalsTab}
+              className="mt-2 text-rose-200 hover:text-white underline font-semibold"
+            >
+              Adjust your deadline or savings target in Goals →
+            </button>
           </div>
+        </div>
+      )}
+
+      {/* Where it went */}
+      <section className="glass-card rounded-2xl p-5" aria-labelledby="cats-heading">
+        <div className="flex items-center justify-between">
+          <h2 id="cats-heading" className="text-sm font-bold text-white">Where it went</h2>
+          {onOpenReportsTab && (
+            <button onClick={onOpenReportsTab} className="text-sm font-semibold text-emerald-300 hover:text-emerald-200 h-9 px-2">Reports</button>
+          )}
+        </div>
+        {topCats.length === 0 ? (
+          <p className="text-sm text-slate-400 mt-3">No spending recorded in {monthName} yet.</p>
+        ) : (
+          <ul className="mt-3 space-y-3">
+            {topCats.map(([cat, amount]) => {
+              const pct = Math.round((amount / catTotal) * 100);
+              return (
+                <li key={cat}>
+                  <div className="flex items-baseline justify-between gap-3 text-sm">
+                    <span className="text-slate-200 truncate">{cat}</span>
+                    <span className="text-slate-100 font-semibold tabular-nums whitespace-nowrap">
+                      {formatMoney(amount, activeCurrency)} <span className="text-slate-400 font-normal">· {pct}%</span>
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-2 rounded-full bg-slate-800 overflow-hidden">
+                    <div className="h-full rounded-full bg-emerald-400" style={{ width: `${Math.max(3, pct)}%` }} />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      {/* Last 14 days */}
+      <section className="glass-card rounded-2xl p-5" aria-labelledby="days-heading">
+        <div className="flex items-baseline justify-between">
+          <h2 id="days-heading" className="text-sm font-bold text-white">Last 14 days</h2>
+          <span className="text-xs text-slate-400">
+            Biggest day {formatMoney(Math.max(...days.map(d => d.total)), activeCurrency)}
+          </span>
+        </div>
+        <div className="mt-4 flex items-end gap-1 h-28" role="img" aria-label="Daily spending for the last 14 days">
+          {days.map((d, i) => (
+            <div key={d.iso} className="flex-1 flex flex-col items-center gap-1 h-full justify-end">
+              <div
+                className={`w-full rounded-t-md ${i === days.length - 1 ? 'bg-emerald-300' : d.total > 0 ? 'bg-emerald-500/70' : 'bg-slate-800'}`}
+                style={{ height: d.total > 0 ? `${Math.max(6, (d.total / maxDay) * 100)}%` : '4px' }}
+                title={`${formatDate(d.iso)}: ${formatMoney(d.total, activeCurrency)}`}
+              />
+            </div>
+          ))}
+        </div>
+        <div className="mt-1 flex gap-1 text-xs text-slate-400">
+          {days.map((d, i) => (
+            <span key={d.iso} className={`flex-1 text-center ${i === days.length - 1 ? 'text-emerald-300 font-semibold' : ''}`}>{d.weekday}</span>
+          ))}
+        </div>
+      </section>
+
+      {/* Recent */}
+      <section className="glass-card rounded-2xl p-5" aria-labelledby="recent-heading">
+        <div className="flex items-center justify-between mb-2">
+          <h2 id="recent-heading" className="text-sm font-bold text-white">Recent</h2>
+          {onOpenTransactionsTab && (
+            <button onClick={onOpenTransactionsTab} className="text-sm font-semibold text-emerald-300 hover:text-emerald-200 h-9 px-2">See all</button>
+          )}
+        </div>
+        {recentTxs.length === 0 ? (
+          <p className="text-sm text-slate-400">Nothing confirmed in {activeCurrency} yet.</p>
         ) : (
           <div className="-mx-2">
-            {recentTxs.map((tx) => (
+            {recentTxs.slice(0, 5).map((tx) => (
               <TxRow key={tx.id} tx={tx} onEdit={onEditTx} />
             ))}
           </div>
         )}
-      </div>
-
-      {/* Data Coverage Disclaimer */}
-      <div className="p-3.5 rounded-xl bg-slate-900/50 border border-slate-800 text-center">
-        <p className="text-xs text-slate-400 leading-relaxed">
-          <strong>Notice:</strong> Reports cover your imported SMS alerts and manual entries. Cash transactions, unlinked bank accounts, or alerts outside your import filters may not be included.
-        </p>
-      </div>
+      </section>
     </div>
   );
 }

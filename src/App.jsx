@@ -202,6 +202,8 @@ export function App() {
             onOpenSmsModal={() => setIsSmsModalOpen(true)}
             onOpenReviewTab={() => setActiveTab('review')}
             onOpenGoalsTab={() => setActiveTab('goals')}
+            onOpenTransactionsTab={() => setActiveTab('transactions')}
+            onOpenReportsTab={() => setActiveTab('reports')}
             onEditTx={(tx) => {
               setEditingTx(tx);
               setIsAddTxModalOpen(true);
