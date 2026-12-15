@@ -19,7 +19,8 @@ import com.getcapacitor.annotation.PermissionCallback;
 
 /**
  * Reads bank / wallet SMS for Penny.
- * - readInboxSms({ limit }): latest messages from the inbox (asks for SMS permission first)
+ * - readInboxSms({ limit }): inbox messages, newest first; limit 0 or missing = the whole inbox
+ *   (asks for SMS permission first)
  * - "smsReceived" event: new messages while the app is running (see SmsReceiver)
  * - checkSmsPermission(): "granted" | "prompt" | "prompt-with-rationale" | "denied"
  * - openAppSettings(): opens Penny's page in Android Settings (after a permanent denial)
@@ -91,7 +92,9 @@ public class SmsPlugin extends Plugin {
         JSArray messages = new JSArray();
         ContentResolver cr = getContext().getContentResolver();
         Uri uri = Uri.parse("content://sms/inbox");
-        int limit = Math.max(1, Math.min(call.getInt("limit", 300), 2000));
+        // 0 (or no limit) reads the whole inbox
+        int requested = call.getInt("limit", 0);
+        int limit = requested <= 0 ? Integer.MAX_VALUE : requested;
 
         // Newest first; the limit is applied while reading, because some phones
         // reject "LIMIT" inside the sort order.

@@ -254,24 +254,23 @@ export async function batchCreateTransactions(userId, txsList) {
   const db = await getBackend();
   const existing = await db.listTxs(userId);
   const created = [];
+  // Sets keep full-inbox imports fast (thousands of messages per user)
+  const seenMessageIds = new Set(existing.map(t => t.messageId || t.gmailMessageId).filter(Boolean));
+  const seenRefs = new Set(existing.map(t => t.referenceNumber).filter(Boolean));
+
+  const dupKey = (t) => `${t.date}|${Number(t.amount).toFixed(2)}|${(t.currency || 'NPR').toUpperCase()}|${(t.merchant || '').toLowerCase()}`;
+  const seenKeys = new Set(existing.map(dupKey));
 
   for (const txData of txsList) {
-    const pool = existing.concat(created);
 
     // Exact duplicate: the same SMS imported before
-    if (txData.messageId && pool.some(t => (t.messageId || t.gmailMessageId) === txData.messageId)) continue;
+    if (txData.messageId && seenMessageIds.has(txData.messageId)) continue;
 
     // Duplicate by reference number
-    if (txData.referenceNumber && pool.some(t => t.referenceNumber === txData.referenceNumber)) continue;
+    if (txData.referenceNumber && seenRefs.has(txData.referenceNumber)) continue;
 
     // Possible duplicate: same date, amount, currency and merchant
-    const currency = (txData.currency || 'NPR').toUpperCase();
-    const isPossibleDuplicate = pool.some(t =>
-      t.date === txData.date &&
-      Math.abs(t.amount - txData.amount) < 0.01 &&
-      t.currency === currency &&
-      (t.merchant || '').toLowerCase() === (txData.merchant || '').toLowerCase()
-    );
+    const isPossibleDuplicate = seenKeys.has(dupKey(txData));
 
     const newTx = buildTransaction(userId, {
       ...txData,
@@ -280,6 +279,9 @@ export async function batchCreateTransactions(userId, txsList) {
       notes: txData.notes || (isPossibleDuplicate ? 'Possible duplicate transaction detected' : '')
     }, { source: 'sms' });
     created.push(newTx);
+    seenKeys.add(dupKey(newTx));
+    if (newTx.messageId) seenMessageIds.add(newTx.messageId);
+    if (newTx.referenceNumber) seenRefs.add(newTx.referenceNumber);
   }
 
   await db.putTxs(userId, created);

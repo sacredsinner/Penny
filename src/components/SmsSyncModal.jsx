@@ -26,6 +26,7 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
   const [pastedSms, setPastedSms] = useState('');
   const [pasteSource, setPasteSource] = useState(enabled[0] || customSenders[0] || '');
   const [result, setResult] = useState(null);
+  const [progress, setProgress] = useState(null);
 
   if (!isOpen) return null;
 
@@ -59,7 +60,7 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
 
     setLoading(true);
     try {
-      await finish(await smsService.scanAndImport(smsConfig, 300));
+      await finish(await smsService.scanAndImport(smsConfig, { onProgress: setProgress }));
     } catch (err) {
       if (err?.code === 'PERMISSION_DENIED_PERMANENTLY') {
         if (confirm('SMS permission is turned off for Penny. Open Penny\'s settings to allow it?')) {
@@ -72,6 +73,7 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
       }
     } finally {
       setLoading(false);
+      setProgress(null);
     }
   };
 
@@ -158,10 +160,10 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
               className="w-full py-3 rounded-xl bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 text-white font-bold text-xs shadow-lg shadow-sky-500/20 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-              {loading ? 'Reading your SMS...' : 'Scan SMS inbox'}
+              {!loading ? 'Scan SMS inbox' : progress ? `Importing ${progress.done.toLocaleString()} of ${progress.total.toLocaleString()} alerts...` : 'Reading your SMS...'}
             </button>
             <p className="text-xs text-slate-400 mt-2">
-              Checks your latest 300 messages. Only alerts from the sources above are sent to Penny.
+              Checks every message in your inbox. Only alerts from the sources above are sent to Penny; already-imported ones are skipped.
             </p>
           </div>
         ) : (

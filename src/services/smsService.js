@@ -42,7 +42,8 @@ export const smsService = {
 
   openAppSettings: () => Capacitor.Plugins.SmsReader.openAppSettings(),
 
-  readInbox: async (limit = 300) => {
+  /** limit 0 = the whole inbox */
+  readInbox: async (limit = 0) => {
     if (!smsService.isAvailable()) {
       throw new Error('Reading SMS is only available in the Penny Android app.');
     }
@@ -50,15 +51,30 @@ export const smsService = {
     return result.messages || [];
   },
 
-  /** Reads the inbox, keeps messages from enabled sources and imports them. */
-  scanAndImport: async (smsConfig, limit = 300) => {
+  /**
+   * Reads the whole inbox (or `limit` messages), keeps messages from enabled
+   * sources and imports them in batches so large inboxes stay within the
+   * server's request limits. onProgress({ done, total }) reports the upload.
+   */
+  scanAndImport: async (smsConfig, { limit = 0, onProgress } = {}) => {
     const all = await smsService.readInbox(limit);
     const relevant = filterToSources(all, smsConfig);
-    if (relevant.length === 0) {
-      return { scanned: all.length, fromYourSources: 0, imported: 0, alreadyImported: 0, ignored: 0, skippedOtherSenders: all.length };
+    const totals = { scanned: all.length, fromYourSources: 0, imported: 0, alreadyImported: 0, ignored: 0, skippedOtherSenders: all.length - relevant.length };
+    if (relevant.length === 0) return totals;
+
+    const BATCH = 400;
+    onProgress?.({ done: 0, total: relevant.length });
+    for (let i = 0; i < relevant.length; i += BATCH) {
+      const res = await api.sms.sync(relevant.slice(i, i + BATCH));
+      totals.fromYourSources += res.fromYourSources || 0;
+      totals.imported += res.imported || 0;
+      totals.alreadyImported += res.alreadyImported || 0;
+      totals.ignored += res.ignored || 0;
+      totals.skippedOtherSenders += res.skippedOtherSenders || 0;
+      onProgress?.({ done: Math.min(i + BATCH, relevant.length), total: relevant.length });
     }
-    const res = await api.sms.sync(relevant);
-    return { ...res, scanned: all.length, skippedOtherSenders: all.length - relevant.length };
+    totals.message = `Imported ${totals.imported} new transaction${totals.imported === 1 ? '' : 's'} from ${totals.fromYourSources} alert${totals.fromYourSources === 1 ? '' : 's'} (${totals.scanned} messages checked).`;
+    return totals;
   },
 
   /** Imports messages typed or pasted by the user (sender chosen in the form). */
