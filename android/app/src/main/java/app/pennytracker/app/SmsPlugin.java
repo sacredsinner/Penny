@@ -19,8 +19,9 @@ import com.getcapacitor.annotation.PermissionCallback;
 
 /**
  * Reads bank / wallet SMS for Penny.
- * - readInboxSms({ limit }): inbox messages, newest first; limit 0 or missing = the whole inbox
- *   (asks for SMS permission first)
+ * - readInboxSms({ limit, offset }): inbox messages, newest first, one page at a time
+ *   (offset = how many to skip; limit 0 or missing = everything after offset).
+ *   Also returns total, the number of messages in the inbox. Asks for SMS permission first.
  * - "smsReceived" event: new messages while the app is running (see SmsReceiver)
  * - checkSmsPermission(): "granted" | "prompt" | "prompt-with-rationale" | "denied"
  * - openAppSettings(): opens Penny's page in Android Settings (after a permanent denial)
@@ -95,6 +96,8 @@ public class SmsPlugin extends Plugin {
         // 0 (or no limit) reads the whole inbox
         int requested = call.getInt("limit", 0);
         int limit = requested <= 0 ? Integer.MAX_VALUE : requested;
+        int offset = Math.max(0, call.getInt("offset", 0));
+        int total = 0;
 
         // Newest first; the limit is applied while reading, because some phones
         // reject "LIMIT" inside the sort order.
@@ -104,8 +107,11 @@ public class SmsPlugin extends Plugin {
                 int addrCol = cursor.getColumnIndexOrThrow("address");
                 int bodyCol = cursor.getColumnIndexOrThrow("body");
                 int dateCol = cursor.getColumnIndexOrThrow("date");
+                total = cursor.getCount();
                 int count = 0;
-                while (cursor.moveToNext() && count < limit) {
+                // Jump to the first message of this page
+                boolean hasRow = offset < total && cursor.moveToPosition(offset);
+                while (hasRow && count < limit) {
                     JSObject item = new JSObject();
                     item.put("id", cursor.getString(idCol));
                     item.put("sender", cursor.getString(addrCol));
@@ -113,6 +119,7 @@ public class SmsPlugin extends Plugin {
                     item.put("date", cursor.getLong(dateCol));
                     messages.put(item);
                     count++;
+                    hasRow = cursor.moveToNext();
                 }
             }
         } catch (SecurityException e) {
@@ -126,6 +133,7 @@ public class SmsPlugin extends Plugin {
 
         JSObject ret = new JSObject();
         ret.put("messages", messages);
+        ret.put("total", total);
         call.resolve(ret);
     }
 

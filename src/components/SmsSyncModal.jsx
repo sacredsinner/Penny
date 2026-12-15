@@ -77,6 +77,15 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
     }
   };
 
+  const handleAddSender = async (sender) => {
+    try {
+      await api.sms.saveConfig({ customSenders: [...customSenders, sender] });
+      await refreshUser();
+    } catch (err) {
+      alert(`Could not add ${sender}: ${err.message}`);
+    }
+  };
+
   const handleImportPasted = async (e) => {
     e.preventDefault();
     if (!pastedSms.trim() || !pasteSource) return;
@@ -160,7 +169,13 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
               className="w-full py-3 rounded-xl bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 text-white font-bold text-xs shadow-lg shadow-sky-500/20 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-              {!loading ? 'Scan SMS inbox' : progress ? `Importing ${progress.done.toLocaleString()} of ${progress.total.toLocaleString()} alerts...` : 'Reading your SMS...'}
+              {!loading
+                ? 'Scan SMS inbox'
+                : progress?.phase === 'importing'
+                ? `Importing ${progress.done.toLocaleString()} of ${progress.total.toLocaleString()} alerts...`
+                : progress?.phase === 'reading'
+                ? `Reading SMS ${progress.done.toLocaleString()} of ${progress.total.toLocaleString()}...`
+                : 'Reading your SMS...'}
             </button>
             <p className="text-xs text-slate-400 mt-2">
               Checks every message in your inbox and keeps only alerts from the sources above. Already-imported ones are skipped.
@@ -196,6 +211,26 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
               {result.alreadyImported ? ` · ${result.alreadyImported} already imported` : ''}
               {result.ignored ? ` · ${result.ignored} skipped (OTPs, balances, failed or promo)` : ''}
             </p>
+            {result.otherMoneySenders?.length > 0 && (
+              <div className="pt-2 mt-2 border-t border-slate-800 space-y-2">
+                <p className="text-xs text-slate-300">
+                  These senders also sent money alerts but aren't switched on. Add any that are yours, then scan again:
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {result.otherMoneySenders.map(({ sender, count }) => (
+                    <button
+                      key={sender}
+                      type="button"
+                      onClick={() => handleAddSender(sender)}
+                      disabled={loading || customSenders.some(c => c.toLowerCase() === sender.toLowerCase())}
+                      className="h-9 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-semibold disabled:opacity-50"
+                    >
+                      {customSenders.some(c => c.toLowerCase() === sender.toLowerCase()) ? `✓ ${sender}` : `+ ${sender}`} <span className="text-slate-400">({count})</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
