@@ -24,6 +24,15 @@
 
         </activity>
 
+        <receiver
+            android:name=".SmsReceiver"
+            android:permission="android.permission.BROADCAST_SMS"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -35,7 +44,10 @@
         </provider>
     </application>
 
-    <!-- Network only. Penny does not read SMS itself: alerts arrive through the
-         forwarding link (Settings → Auto-forward), so Play Protect has nothing to block. -->
+    <!-- SMS permissions: Penny reads bank / wallet alerts directly. Google Play Protect
+         blocks this for apps installed from a browser or file manager, so install the APK
+         over USB with install-penny-usb.bat (adb installs are not blocked). -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.READ_SMS" />
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
 </manifest>

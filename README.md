@@ -110,7 +110,11 @@ npx cap sync android
 GitHub Actions also builds it on every push (see `.github/workflows/android-apk.yml`) and
 publishes `penny.apk` on the *Latest Android app* release.
 
-The app does **not** ask for SMS permissions, because Google Play Protect blocks sideloaded
-apps that do. Alerts reach Penny through the forwarding link (Settings → Auto-forward).
-The inbox-reading code is still in `src/services/smsService.js` and switches on
-automatically if a native SmsReader plugin is ever added back.
+The app reads SMS directly (scan the inbox, plus new alerts while it is open), so it needs
+SMS permission. Google Play Protect blocks apps with that permission when they are
+installed from a browser or file manager, so **install it over USB**: connect the phone
+with USB debugging on and run `install-penny-usb.bat` (it fetches Google's platform-tools
+once, downloads the latest APK from the release, and installs it with adb).
+
+Alerts can also reach Penny without the app, through the forwarding link (Settings →
+Auto-forward) and an SMS-forwarder app from the Play Store.
