@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
-import { formatMoney } from '../utils/currency';
+import { formatMoney, CURRENCY_SYMBOLS } from '../utils/currency';
 import { parseLocalDate } from '../utils/formatters';
 import {
   Target,
@@ -112,7 +112,7 @@ export function GoalsPage({ goal, onSaveGoal, loading }) {
           </p>
           <div className="p-2.5 rounded-xl bg-slate-950/40 text-xs font-semibold text-rose-300">
             Monthly Deficit: <span className="text-white font-mono text-sm">{formatMoney(monthlyDeficit, activeCurrency)}</span> / month.
-            <p className="font-normal text-[11px] text-rose-300/80 mt-0.5">
+            <p className="font-normal text-xs text-rose-300/80 mt-0.5">
               💡 Suggested action: Extend your deadline by at least {Math.ceil(remainingSavingsNeeded / Math.max(1, baselineDiscretionary)) - monthsRemaining} months, or adjust your target down.
             </p>
           </div>
@@ -144,7 +144,7 @@ export function GoalsPage({ goal, onSaveGoal, loading }) {
                   className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-white focus:outline-none focus:border-emerald-500"
                 />
               </div>
-              <p className="text-[10px] text-slate-500 mt-1">Take-home salary & regular earnings</p>
+              <p className="text-xs text-slate-400 mt-1">Take-home salary & regular earnings</p>
             </div>
 
             {/* Essential Expenses */}
@@ -161,7 +161,7 @@ export function GoalsPage({ goal, onSaveGoal, loading }) {
                 onChange={(e) => setEssentialExpenses(e.target.value)}
                 className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-white focus:outline-none focus:border-emerald-500"
               />
-              <p className="text-[10px] text-slate-500 mt-1">Rent, mortgage, groceries, utilities, debt minimums</p>
+              <p className="text-xs text-slate-400 mt-1">Rent, mortgage, groceries, utilities, debt minimums</p>
             </div>
 
             {/* Savings Target */}
@@ -178,7 +178,7 @@ export function GoalsPage({ goal, onSaveGoal, loading }) {
                 onChange={(e) => setSavingsTarget(e.target.value)}
                 className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-emerald-400 focus:outline-none focus:border-emerald-500"
               />
-              <p className="text-[10px] text-slate-500 mt-1">Target emergency fund, down payment, or big purchase</p>
+              <p className="text-xs text-slate-400 mt-1">Target emergency fund, down payment, or big purchase</p>
             </div>
 
             {/* Current Savings */}
@@ -195,7 +195,7 @@ export function GoalsPage({ goal, onSaveGoal, loading }) {
                 onChange={(e) => setCurrentSavings(e.target.value)}
                 className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-white focus:outline-none focus:border-emerald-500"
               />
-              <p className="text-[10px] text-slate-500 mt-1">Funds currently allocated to this goal</p>
+              <p className="text-xs text-slate-400 mt-1">Funds currently allocated to this goal</p>
             </div>
 
             {/* Target Deadline */}
@@ -210,7 +210,7 @@ export function GoalsPage({ goal, onSaveGoal, loading }) {
                 onChange={(e) => setDeadline(e.target.value)}
                 className="w-full sm:w-1/2 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold text-white focus:outline-none focus:border-emerald-500"
               />
-              <p className="text-[10px] text-slate-500 mt-1">Target achievement date ({monthsRemaining} months remaining)</p>
+              <p className="text-xs text-slate-400 mt-1">Target achievement date ({monthsRemaining} months remaining)</p>
             </div>
           </div>
         </div>
@@ -218,28 +218,28 @@ export function GoalsPage({ goal, onSaveGoal, loading }) {
         {/* Calculated Results Summary Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div className="glass-card p-4 rounded-2xl">
-            <span className="text-[11px] text-slate-400 block font-medium">Remaining to Save</span>
+            <span className="text-xs text-slate-400 block font-medium">Remaining to Save</span>
             <div className="text-lg font-extrabold text-white mt-1">
               {formatMoney(remainingSavingsNeeded, activeCurrency)}
             </div>
           </div>
 
           <div className="glass-card p-4 rounded-2xl">
-            <span className="text-[11px] text-slate-400 block font-medium">Months Remaining</span>
+            <span className="text-xs text-slate-400 block font-medium">Months Remaining</span>
             <div className="text-lg font-extrabold text-white mt-1">
               {monthsRemaining} mo{monthsRemaining !== 1 ? 's' : ''}
             </div>
           </div>
 
           <div className="glass-card p-4 rounded-2xl">
-            <span className="text-[11px] text-slate-400 block font-medium">Monthly Savings Needed</span>
+            <span className="text-xs text-slate-400 block font-medium">Monthly Savings Needed</span>
             <div className={`text-lg font-extrabold mt-1 ${isUnaffordable ? 'text-rose-400' : 'text-emerald-400'}`}>
               {formatMoney(monthlySavingsNeeded, activeCurrency)}
             </div>
           </div>
 
           <div className="glass-card p-4 rounded-2xl">
-            <span className="text-[11px] text-slate-400 block font-medium">Remaining Discretionary</span>
+            <span className="text-xs text-slate-400 block font-medium">Remaining Discretionary</span>
             <div className={`text-lg font-extrabold mt-1 ${remainingDiscretionaryBudget < 0 ? 'text-rose-400' : 'text-indigo-400'}`}>
               {formatMoney(remainingDiscretionaryBudget, activeCurrency)}
             </div>
@@ -254,7 +254,7 @@ export function GoalsPage({ goal, onSaveGoal, loading }) {
                 <Sliders className="w-4 h-4 text-emerald-400" />
                 Suggested Discretionary Category Limits
               </h2>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-xs text-slate-400">
                 Recommended monthly limits based on your remaining spending budget. You can customize them freely.
               </p>
             </div>
@@ -279,7 +279,7 @@ export function GoalsPage({ goal, onSaveGoal, loading }) {
               <div key={cat} className="p-3 bg-slate-900/60 rounded-xl border border-slate-800 flex items-center justify-between gap-3">
                 <span className="text-xs font-semibold text-slate-300">{cat}</span>
                 <div className="flex items-center gap-1.5">
-                  <span className="text-xs text-slate-500 font-mono">$</span>
+                  <span className="text-xs text-slate-400">{(CURRENCY_SYMBOLS[activeCurrency] || activeCurrency).trim()}</span>
                   <input
                     type="number"
                     min="0"
@@ -287,7 +287,9 @@ export function GoalsPage({ goal, onSaveGoal, loading }) {
                     value={categoryLimits[cat] !== undefined ? categoryLimits[cat] : ''}
                     onChange={(e) => handleLimitChange(cat, e.target.value)}
                     placeholder="0"
-                    className="w-20 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-bold text-white text-right focus:outline-none focus:border-emerald-500"
+                    inputMode="numeric"
+                    aria-label={`${cat} monthly limit`}
+                    className="w-24 bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-sm font-bold text-white text-right focus:outline-none focus:border-emerald-500"
                   />
                 </div>
               </div>
@@ -305,7 +307,7 @@ export function GoalsPage({ goal, onSaveGoal, loading }) {
           <button
             type="submit"
             disabled={saving}
-            className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-lg shadow-emerald-500/20 transition-all disabled:opacity-50"
+            className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-bold text-xs shadow-lg shadow-emerald-500/20 transition-all disabled:opacity-50"
           >
             <Save className="w-4 h-4" />
             {saving ? 'Saving...' : 'Save Goals & Budget'}
@@ -315,7 +317,7 @@ export function GoalsPage({ goal, onSaveGoal, loading }) {
 
       {/* Disclaimer */}
       <div className="p-3.5 rounded-xl bg-slate-900/40 border border-slate-800 text-center">
-        <p className="text-[11px] text-slate-400 leading-relaxed">
+        <p className="text-xs text-slate-400 leading-relaxed">
           <strong>Note:</strong> Budget comparisons and spending reports cover imported and manually recorded transactions, not necessarily all spending. Review your transactions regularly to ensure complete coverage.
         </p>
       </div>

@@ -78,7 +78,7 @@ export function AuthPage() {
 
         <div className="flex items-center gap-3 mb-5">
           <div className="flex-1 h-px bg-slate-800"></div>
-          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">or sign in</span>
+          <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">or sign in</span>
           <div className="flex-1 h-px bg-slate-800"></div>
         </div>
 
@@ -93,7 +93,7 @@ export function AuthPage() {
         <form onSubmit={handleSubmit} className="space-y-4">
           {isRegister && (
             <div>
-              <label className="block text-[11px] font-semibold text-slate-400 mb-1">Full Name</label>
+              <label className="block text-xs font-semibold text-slate-400 mb-1">Full Name</label>
               <input
                 type="text"
                 required
@@ -106,7 +106,7 @@ export function AuthPage() {
           )}
 
           <div>
-            <label className="block text-[11px] font-semibold text-slate-400 mb-1">Email Address</label>
+            <label className="block text-xs font-semibold text-slate-400 mb-1">Email Address</label>
             <input
               type="email"
               required
@@ -118,7 +118,7 @@ export function AuthPage() {
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-slate-400 mb-1">Password</label>
+            <label className="block text-xs font-semibold text-slate-400 mb-1">Password</label>
             <input
               type="password"
               required
@@ -133,7 +133,7 @@ export function AuthPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-lg shadow-emerald-500/20 transition-all flex items-center justify-center gap-1.5 disabled:opacity-50"
+            className="w-full py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-bold text-xs shadow-lg shadow-emerald-500/20 transition-all flex items-center justify-center gap-1.5 disabled:opacity-50"
           >
             <span>{loading ? 'Please wait...' : isRegister ? 'Create Account' : 'Sign In'}</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -157,7 +157,7 @@ export function AuthPage() {
 
         {/* Privacy summary */}
         <div className="mt-6 pt-4 border-t border-slate-800 text-center">
-          <p className="text-[10px] text-slate-500 flex items-center justify-center gap-1">
+          <p className="text-xs text-slate-400 flex items-center justify-center gap-1">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
             Passwords hashed • SMS filtered on your phone
           </p>

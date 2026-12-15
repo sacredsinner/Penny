@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { formatMoney } from '../utils/currency';
 import { formatDate } from '../utils/formatters';
 import { exportTransactionsToCsv } from '../utils/exportCsv';
+import { TxRow } from '../components/TxRow';
 import { CategoryBadge } from '../components/CategoryBadge';
 import {
   Search,
@@ -89,9 +90,9 @@ export function TransactionsPage({
       {/* Header with Title & Export Button */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-extrabold text-white">Transactions</h1>
+          <h1 className="text-xl font-extrabold text-white">Activity</h1>
           <p className="text-xs text-slate-400">
-            Search, filter, categorize, and manage your expenses & receipts
+            Every imported alert and manual entry. Tap one to edit.
           </p>
         </div>
 
@@ -105,7 +106,7 @@ export function TransactionsPage({
           </button>
           <button
             onClick={onOpenAddModal}
-            className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-lg shadow-emerald-500/20 transition-all"
+            className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-bold shadow-lg shadow-emerald-500/20 transition-all"
           >
             <Plus className="w-3.5 h-3.5" />
             Add Manual
@@ -131,7 +132,7 @@ export function TransactionsPage({
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
           {/* Type Filter */}
           <div>
-            <label className="block text-[10px] text-slate-400 mb-1">Type</label>
+            <label className="block text-xs text-slate-400 mb-1">Type</label>
             <select
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value)}
@@ -147,7 +148,7 @@ export function TransactionsPage({
 
           {/* Category Filter */}
           <div>
-            <label className="block text-[10px] text-slate-400 mb-1">Category</label>
+            <label className="block text-xs text-slate-400 mb-1">Category</label>
             <select
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
@@ -161,7 +162,7 @@ export function TransactionsPage({
 
           {/* Currency Isolation Filter */}
           <div>
-            <label className="block text-[10px] text-slate-400 mb-1">Currency</label>
+            <label className="block text-xs text-slate-400 mb-1">Currency</label>
             <select
               value={currencyFilter}
               onChange={(e) => setCurrencyFilter(e.target.value)}
@@ -179,7 +180,7 @@ export function TransactionsPage({
 
           {/* Review Status Filter */}
           <div>
-            <label className="block text-[10px] text-slate-400 mb-1">Status</label>
+            <label className="block text-xs text-slate-400 mb-1">Status</label>
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
@@ -204,120 +205,15 @@ export function TransactionsPage({
 
         {filteredTxs.length === 0 ? (
           <div className="p-12 text-center text-slate-400">
-            <Filter className="w-8 h-8 mx-auto text-slate-600 mb-2" />
+            <Filter className="w-8 h-8 mx-auto text-slate-500 mb-2" />
             <p className="text-sm font-semibold text-slate-300">No matching transactions</p>
-            <p className="text-xs text-slate-500 mt-1">Try adjusting your search, category, or currency filters.</p>
+            <p className="text-xs text-slate-400 mt-1">Try adjusting your search, category, or currency filters.</p>
           </div>
         ) : (
-          <div className="divide-y divide-slate-800/80">
-            {filteredTxs.map((tx) => {
-              const isIncome = tx.type === 'income';
-              const isRefund = tx.type === 'refund';
-              const isTransfer = tx.type === 'transfer';
-
-              return (
-                <div
-                  key={tx.id}
-                  className="p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 hover:bg-slate-800/40 transition-colors"
-                >
-                  {/* Left: icon & details */}
-                  <div className="flex items-start gap-3">
-                    <div className={`p-2.5 rounded-xl shrink-0 mt-0.5 ${
-                      isIncome
-                        ? 'bg-emerald-500/10 text-emerald-400'
-                        : isRefund
-                        ? 'bg-amber-500/10 text-amber-400'
-                        : isTransfer
-                        ? 'bg-sky-500/10 text-sky-400'
-                        : 'bg-rose-500/10 text-rose-400'
-                    }`}>
-                      {isIncome || isRefund ? (
-                        <ArrowDownLeft className="w-4 h-4" />
-                      ) : (
-                        <ArrowUpRight className="w-4 h-4" />
-                      )}
-                    </div>
-
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs sm:text-sm font-bold text-white">
-                          {tx.merchant}
-                        </span>
-                        {tx.source === 'demo' && (
-                          <span className="text-[9px] uppercase font-bold text-amber-400 bg-amber-500/20 px-1.5 py-0.2 rounded">
-                            Demo
-                          </span>
-                        )}
-                        {tx.source === 'sms' && (
-                          <span className="text-[9px] uppercase font-bold text-sky-400 bg-sky-500/20 px-1.5 py-0.2 rounded">
-                            {{ MBL: 'MBL', ESEWA: 'eSewa', KHALTI: 'Khalti' }[tx.smsSource] || 'SMS'}
-                          </span>
-                        )}
-                        {tx.status === 'needs_review' && (
-                          <span className="text-[9px] uppercase font-bold text-amber-400 bg-amber-500/20 px-1.5 py-0.2 rounded">
-                            Review Required
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-2 mt-1 flex-wrap">
-                        <CategoryBadge category={tx.category} size="xs" />
-                        <span className="text-[11px] text-slate-400">
-                          {formatDate(tx.date)}
-                        </span>
-                        {tx.referenceNumber && (
-                          <span className="text-[10px] text-slate-500 font-mono">
-                            Ref: {tx.referenceNumber}
-                          </span>
-                        )}
-                      </div>
-
-                      {tx.notes && (
-                        <p className="text-[11px] text-slate-400 mt-1 italic">
-                          {tx.notes}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Right: amount & quick action buttons */}
-                  <div className="flex sm:flex-col items-center sm:items-end justify-between w-full sm:w-auto pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-800">
-                    <div className={`text-sm sm:text-base font-extrabold ${
-                      isIncome
-                        ? 'text-emerald-400'
-                        : isRefund
-                        ? 'text-amber-400'
-                        : isTransfer
-                        ? 'text-sky-400'
-                        : 'text-rose-400'
-                    }`}>
-                      {isIncome || isRefund ? '+' : '-'}{formatMoney(tx.amount, tx.currency)}
-                    </div>
-
-                    <div className="flex items-center gap-1.5 mt-1">
-                      <button
-                        onClick={() => onEditTx(tx)}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-400 hover:bg-slate-800 transition-colors"
-                        title="Edit transaction"
-                      >
-                        <Edit2 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => {
-                          if (confirm(`Delete transaction for ${tx.merchant} (${formatMoney(tx.amount, tx.currency)})?`)) {
-                            onDeleteTx(tx.id);
-                          }
-                        }}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
-                        title="Delete transaction"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
+          <div className="p-2">
+            {filteredTxs.map((tx) => (
+              <TxRow key={tx.id} tx={tx} onEdit={onEditTx} onDelete={onDeleteTx} showSource />
+            ))}
           </div>
         )}
       </div>

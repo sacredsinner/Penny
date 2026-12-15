@@ -121,7 +121,7 @@ export function TransactionModal({ isOpen, onClose, onSave, editingTx, defaultCu
           {/* Amount & Currency */}
           <div className="grid grid-cols-3 gap-2">
             <div className="col-span-2">
-              <label className="block text-[11px] font-semibold text-slate-400 mb-1">Amount</label>
+              <label className="block text-xs font-semibold text-slate-400 mb-1">Amount</label>
               <input
                 type="number"
                 step="0.01"
@@ -134,7 +134,7 @@ export function TransactionModal({ isOpen, onClose, onSave, editingTx, defaultCu
               />
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-slate-400 mb-1">Currency</label>
+              <label className="block text-xs font-semibold text-slate-400 mb-1">Currency</label>
               <select
                 value={currency}
                 onChange={(e) => setCurrency(e.target.value)}
@@ -152,7 +152,7 @@ export function TransactionModal({ isOpen, onClose, onSave, editingTx, defaultCu
 
           {/* Type Selector Tabs */}
           <div>
-            <label className="block text-[11px] font-semibold text-slate-400 mb-1">Transaction Type</label>
+            <label className="block text-xs font-semibold text-slate-400 mb-1">Transaction Type</label>
             <div className="grid grid-cols-4 gap-1 p-1 bg-slate-900 rounded-xl border border-slate-800 text-xs font-semibold">
               <button
                 type="button"
@@ -195,7 +195,7 @@ export function TransactionModal({ isOpen, onClose, onSave, editingTx, defaultCu
 
           {/* Merchant */}
           <div>
-            <label className="block text-[11px] font-semibold text-slate-400 mb-1">Merchant / Payee</label>
+            <label className="block text-xs font-semibold text-slate-400 mb-1">Merchant / Payee</label>
             <input
               type="text"
               required
@@ -209,7 +209,7 @@ export function TransactionModal({ isOpen, onClose, onSave, editingTx, defaultCu
           {/* Category & Date */}
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="block text-[11px] font-semibold text-slate-400 mb-1">Category</label>
+              <label className="block text-xs font-semibold text-slate-400 mb-1">Category</label>
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
@@ -222,7 +222,7 @@ export function TransactionModal({ isOpen, onClose, onSave, editingTx, defaultCu
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold text-slate-400 mb-1">Date</label>
+              <label className="block text-xs font-semibold text-slate-400 mb-1">Date</label>
               <input
                 type="date"
                 required
@@ -235,7 +235,7 @@ export function TransactionModal({ isOpen, onClose, onSave, editingTx, defaultCu
 
           {/* Reference Number */}
           <div>
-            <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+            <label className="block text-xs font-semibold text-slate-400 mb-1">
               Reference / Auth # (Optional)
             </label>
             <input
@@ -249,7 +249,7 @@ export function TransactionModal({ isOpen, onClose, onSave, editingTx, defaultCu
 
           {/* Notes */}
           <div>
-            <label className="block text-[11px] font-semibold text-slate-400 mb-1">Notes (Optional)</label>
+            <label className="block text-xs font-semibold text-slate-400 mb-1">Notes (Optional)</label>
             <input
               type="text"
               value={notes}
@@ -264,7 +264,7 @@ export function TransactionModal({ isOpen, onClose, onSave, editingTx, defaultCu
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-lg shadow-emerald-500/20 transition-all flex items-center justify-center gap-1.5 disabled:opacity-50"
+              className="w-full py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-bold text-xs shadow-lg shadow-emerald-500/20 transition-all flex items-center justify-center gap-1.5 disabled:opacity-50"
             >
               <Check className="w-4 h-4" />
               {loading ? 'Saving...' : editingTx ? 'Update Transaction' : 'Save Transaction'}

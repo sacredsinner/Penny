@@ -136,7 +136,7 @@ export function App() {
 
   const desktopTabs = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'transactions', label: 'Transactions', icon: Receipt },
+    { id: 'transactions', label: 'Activity', icon: Receipt },
     { id: 'review', label: 'Review Queue', icon: AlertCircle, badge: reviewCount },
     { id: 'reports', label: 'Reports', icon: PieChart },
     { id: 'goals', label: 'Savings Goals', icon: Target },
@@ -178,7 +178,7 @@ export function App() {
                 <Icon className="w-4 h-4" />
                 <span>{tab.label}</span>
                 {tab.badge > 0 && (
-                  <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-amber-500 text-slate-950">
+                  <span className="px-1.5 py-0.2 rounded-full text-xs font-bold bg-amber-500 text-slate-950">
                     {tab.badge}
                   </span>
                 )}
@@ -189,7 +189,7 @@ export function App() {
       </nav>
 
       {/* Main Content Area */}
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 pt-5 pb-16">
+      <main className="flex-1 max-w-5xl w-full mx-auto px-4 pt-5 pb-40 sm:pb-16">
         {activeTab === 'dashboard' && (
           <Dashboard
             transactions={transactions}
@@ -261,17 +261,20 @@ export function App() {
         )}
       </main>
 
-      {/* Floating Action Button for Mobile */}
-      <button
-        onClick={() => {
-          setEditingTx(null);
-          setIsAddTxModalOpen(true);
-        }}
-        className="fixed right-4 bottom-20 z-40 sm:hidden p-3.5 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-400 text-white shadow-xl shadow-emerald-500/30 touch-press"
-        title="Add transaction"
-      >
-        <Plus className="w-6 h-6" />
-      </button>
+      {/* Floating Action Button for Mobile (only where adding makes sense) */}
+      {(activeTab === 'dashboard' || activeTab === 'transactions') && (
+        <button
+          onClick={() => {
+            setEditingTx(null);
+            setIsAddTxModalOpen(true);
+          }}
+          style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 80px)' }}
+          className="fixed right-4 z-40 sm:hidden w-14 h-14 grid place-items-center rounded-2xl bg-emerald-400 text-slate-950 shadow-lg shadow-black/40 touch-press focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          aria-label="Add transaction"
+        >
+          <Plus className="w-6 h-6" aria-hidden="true" />
+        </button>
+      )}
 
       {/* Mobile Bottom Navigation Bar */}
       <BottomNav

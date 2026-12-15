@@ -63,7 +63,7 @@ export function SmsForwardingCard() {
         <Link2 className="w-4 h-4 text-emerald-400" />
         Auto-forward from your phone
       </h2>
-      <p className="text-[11px] text-slate-400 -mt-2">
+      <p className="text-xs text-slate-400 -mt-2">
         A forwarder app on your phone sends each new bank or wallet SMS to your private Penny link, and Penny imports it automatically.
         The SMS Sources above still decide which senders are used.
       </p>
@@ -74,7 +74,7 @@ export function SmsForwardingCard() {
           {status.enabled ? (
             <>
               <p className="font-semibold text-emerald-400">Forwarding link is on</p>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-xs text-slate-400">
                 {status.lastReceivedAt
                   ? `Last message received ${new Date(status.lastReceivedAt).toLocaleString()} · ${status.receivedCount} so far`
                   : 'Nothing received yet'}
@@ -106,7 +106,7 @@ export function SmsForwardingCard() {
             <button
               onClick={() => createLink(false)}
               disabled={busy}
-              className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold disabled:opacity-50"
+              className="px-3.5 py-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-bold disabled:opacity-50"
             >
               {busy ? 'Creating...' : 'Create my link'}
             </button>
@@ -124,17 +124,17 @@ export function SmsForwardingCard() {
               value={link}
               onFocus={e => e.target.select()}
               aria-label="Your forwarding link"
-              className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-mono text-slate-200"
+              className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs font-mono text-slate-200"
             />
             <button
               onClick={copy}
-              className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold"
+              className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-bold"
             >
               {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
               {copied ? 'Copied' : 'Copy'}
             </button>
           </div>
-          <p className="text-[11px] text-slate-400">
+          <p className="text-xs text-slate-400">
             For your security Penny only keeps a fingerprint of this link, so it can't show it again. If you lose it, tap New link.
             Anyone with the link can add transactions to your account, so don't share it.
           </p>
@@ -144,19 +144,19 @@ export function SmsForwardingCard() {
       {/* Setup steps */}
       <details className="text-xs text-slate-300 rounded-xl bg-slate-900/60 border border-slate-800 p-3">
         <summary className="cursor-pointer font-semibold">How to set it up on your phone</summary>
-        <ol className="list-decimal pl-4 mt-2 space-y-1.5 text-slate-400 text-[11px] leading-relaxed">
+        <ol className="list-decimal pl-4 mt-2 space-y-1.5 text-slate-400 text-xs leading-relaxed">
           <li>Install <strong className="text-slate-200">SMS Forwarder</strong> (by Zerogic) from the Google Play Store and allow it to receive SMS.</li>
           <li>Create a new forwarding rule (filter).</li>
           <li>As the recipient, choose <strong className="text-slate-200">URL / webhook</strong> and paste your Penny link.</li>
           <li>Set the condition to senders containing <strong className="text-slate-200">MBL</strong>, <strong className="text-slate-200">eSewa</strong> or <strong className="text-slate-200">Khalti</strong> (one rule each if needed), so other messages never leave your phone.</li>
           <li>Save, then send yourself a test or wait for the next alert. "Last message received" above updates when it arrives.</li>
         </ol>
-        <p className="mt-2 text-[11px] text-slate-500">
+        <p className="mt-2 text-xs text-slate-400">
           Penny accepts JSON, form or plain-text messages. If your app can't send the sender name, add <code className="text-emerald-400">?from=MBL</code> (or eSewa, Khalti) to the end of the link in that rule.
         </p>
       </details>
 
-      <p className="flex items-start gap-2 text-[11px] text-amber-300/90">
+      <p className="flex items-start gap-2 text-xs text-amber-300/90">
         <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
         The forwarder app can read your SMS. Limit its rules to MBL, eSewa and Khalti, and check its privacy settings.
       </p>

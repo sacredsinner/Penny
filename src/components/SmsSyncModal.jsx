@@ -160,7 +160,7 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
               {loading ? 'Reading your SMS...' : 'Scan SMS inbox'}
             </button>
-            <p className="text-[11px] text-slate-500 mt-2">
+            <p className="text-xs text-slate-400 mt-2">
               Checks your latest 300 messages. Only alerts from the sources above are sent to Penny.
             </p>
           </div>
@@ -170,7 +170,7 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
               <Smartphone className="w-4 h-4" />
               <span>New alerts can arrive automatically</span>
             </div>
-            <p className="text-slate-400 text-[11px]">
+            <p className="text-slate-400 text-xs">
               Set up <strong className="text-slate-200">Auto-forward from your phone</strong> in{' '}
               {onOpenSettings ? <button className="underline" onClick={onOpenSettings}>Settings</button> : 'Settings'}
               {' '}so alerts are imported as they arrive. You can also paste an alert below.
@@ -189,7 +189,7 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
                   : 'No new transactions found'}
               </span>
             </div>
-            <p className="text-[11px] text-slate-400">
+            <p className="text-xs text-slate-400">
               {result.scanned} messages checked · {result.fromYourSources} from your sources
               {result.alreadyImported ? ` · ${result.alreadyImported} already imported` : ''}
               {result.ignored ? ` · ${result.ignored} skipped (OTPs, balances, failed or promo)` : ''}
@@ -205,7 +205,7 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
               type="button"
               onClick={handleLoadDemo}
               disabled={loading}
-              className="text-[11px] font-semibold text-sky-400 hover:text-sky-300"
+              className="text-xs font-semibold text-sky-400 hover:text-sky-300"
             >
               Load demo alerts
             </button>
@@ -229,7 +229,7 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
               placeholder="e.g. Your A/C 01XXXX0012 has been debited by NPR 1,500.00 for Bhatbhateni. Avl Bal: NPR 25,340.50 -MBL"
               className="w-full bg-slate-900 border border-slate-700 rounded-lg p-3 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500 font-mono"
             />
-            <p className="text-[11px] text-slate-500">Paste several messages at once by leaving a blank line between them.</p>
+            <p className="text-xs text-slate-400">Paste several messages at once by leaving a blank line between them.</p>
             <button
               type="submit"
               disabled={loading || !pastedSms.trim() || !pasteSource}

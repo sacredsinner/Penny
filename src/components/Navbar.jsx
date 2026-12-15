@@ -2,67 +2,59 @@ import React from 'react';
 import { useAuth } from '../context/AuthContext';
 import { LogOut, MessageSquare } from 'lucide-react';
 
+const CURRENCIES = ['NPR', 'USD', 'EUR', 'GBP', 'AUD', 'CAD'];
+
 export function Navbar({ onOpenSmsModal }) {
   const { user, logout, activeCurrency, setActiveCurrency } = useAuth();
 
   return (
-    <header className="sticky top-0 z-30 glass-panel border-b border-slate-800/80 px-4 py-3">
-      <div className="max-w-5xl mx-auto flex items-center justify-between">
+    <header className="sticky top-0 z-30 glass-panel border-b border-slate-800/80 px-4 safe-top">
+      <div className="max-w-5xl mx-auto h-14 flex items-center justify-between gap-3">
         {/* Brand */}
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-400 flex items-center justify-center shadow-lg shadow-emerald-500/20 font-black text-white text-lg">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div
+            className="w-8 h-8 rounded-lg bg-gradient-to-tr from-emerald-600 to-teal-400 grid place-items-center font-black text-slate-950 text-base shrink-0"
+            aria-hidden="true"
+          >
             P
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-extrabold text-lg tracking-tight text-white">Penny</span>
-              <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                PWA
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-400 hidden sm:block">Expenses from your bank & wallet SMS</p>
-          </div>
+          <span className="font-extrabold text-lg tracking-tight text-white">Penny</span>
+          <span className="text-xs text-slate-400 hidden md:inline">Expenses from your bank &amp; wallet SMS</span>
         </div>
 
-        {/* Action Controls */}
-        <div className="flex items-center gap-2.5">
-          {/* Currency Switcher */}
+        {/* Actions */}
+        <div className="flex items-center gap-2">
+          <label className="sr-only" htmlFor="currency-switcher">Currency</label>
           <select
+            id="currency-switcher"
             value={activeCurrency}
             onChange={(e) => setActiveCurrency(e.target.value)}
-            className="bg-slate-900 border border-slate-700/80 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-200 focus:outline-none focus:border-emerald-500 transition-colors"
-            title="Active currency for reports and lists"
+            className="h-10 bg-slate-900 border border-slate-700 rounded-lg pl-3 pr-7 text-sm font-semibold text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+            title="Currency shown in lists and reports"
           >
-            <option value="NPR">NPR (Rs)</option>
-            <option value="USD">USD ($)</option>
-            <option value="EUR">EUR (€)</option>
-            <option value="GBP">GBP (£)</option>
-            <option value="AUD">AUD (A$)</option>
-            <option value="CAD">CAD (C$)</option>
+            {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
 
-          {/* SMS Import Button */}
           <button
             onClick={onOpenSmsModal}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-sky-500/10 hover:bg-sky-500/20 text-sky-400 border border-sky-500/30 transition-all"
-            title="Import transactions from SMS"
+            className="h-10 flex items-center gap-1.5 px-3 rounded-lg text-sm font-semibold bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
           >
-            <MessageSquare className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Import SMS</span>
-            <span className="sm:hidden">SMS</span>
+            <MessageSquare className="w-4 h-4" aria-hidden="true" />
+            Import SMS
           </button>
 
-          {/* User & Logout */}
-          <div className="flex items-center gap-1.5 pl-1 border-l border-slate-800">
+          {/* Sign-out also lives in Settings; keep the header uncluttered on phones */}
+          <div className="hidden sm:flex items-center gap-1.5 pl-2 border-l border-slate-800">
             <span className="text-xs text-slate-400 hidden md:inline truncate max-w-[120px]">
               {user?.name || user?.email}
             </span>
             <button
               onClick={logout}
-              title="Log out"
-              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+              aria-label="Sign out"
+              title="Sign out"
+              className="w-10 h-10 grid place-items-center rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
             >
-              <LogOut className="w-4 h-4" />
+              <LogOut className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
         </div>

@@ -2,6 +2,7 @@ import React from 'react';
 import { useAuth } from '../context/AuthContext';
 import { formatMoney } from '../utils/currency';
 import { formatDate } from '../utils/formatters';
+import { TxRow } from '../components/TxRow';
 import { CategoryBadge } from '../components/CategoryBadge';
 import {
   TrendingUp,
@@ -62,7 +63,7 @@ export function Dashboard({
               {formatMoney(currencyReport.netCashFlow, activeCurrency)}
             </span>
           </div>
-          <span className="text-[11px] text-slate-400 mt-1 block">
+          <span className="text-xs text-slate-400 mt-1 block">
             {currencyReport.netCashFlow >= 0 ? 'Surplus this period' : 'Deficit this period'}
           </span>
         </div>
@@ -78,7 +79,7 @@ export function Dashboard({
           <div className="text-xl sm:text-2xl font-extrabold text-rose-400 tracking-tight">
             {formatMoney(currencyReport.totalExpenses, activeCurrency)}
           </div>
-          <span className="text-[11px] text-slate-400 mt-1 block">
+          <span className="text-xs text-slate-400 mt-1 block">
             {currencyReport.totalRefunds > 0 ? `Net after ${formatMoney(currencyReport.totalRefunds, activeCurrency)} refunds` : 'Active spending'}
           </span>
         </div>
@@ -94,7 +95,7 @@ export function Dashboard({
           <div className="text-xl sm:text-2xl font-extrabold text-emerald-400 tracking-tight">
             {formatMoney(currencyReport.totalIncome, activeCurrency)}
           </div>
-          <span className="text-[11px] text-slate-400 mt-1 block">
+          <span className="text-xs text-slate-400 mt-1 block">
             Deposits & earnings
           </span>
         </div>
@@ -115,7 +116,7 @@ export function Dashboard({
               ? formatMoney(goal.remainingDiscretionaryBudget, activeCurrency)
               : '—'}
           </div>
-          <span className="text-[11px] text-slate-400 mt-1 block truncate">
+          <span className="text-xs text-slate-400 mt-1 block truncate">
             {goal?.isUnaffordable ? '⚠️ Goal exceeds income' : `${goal?.monthsRemaining || 0} mos remaining`}
           </span>
         </div>
@@ -151,7 +152,7 @@ export function Dashboard({
               <span className="text-xs font-bold text-amber-200">
                 {reviewTxs.length} Transaction{reviewTxs.length > 1 ? 's' : ''} Need Review
               </span>
-              <p className="text-[11px] text-amber-300/80 mt-0.5">
+              <p className="text-xs text-amber-300/80 mt-0.5">
                 Uncertain merchant alerts or potential duplicates require your confirmation.
               </p>
             </div>
@@ -170,24 +171,24 @@ export function Dashboard({
         <div className="flex items-center justify-between mb-4">
           <div>
             <h2 className="text-sm font-bold text-white">Recent Activity ({activeCurrency})</h2>
-            <p className="text-[11px] text-slate-400">From your SMS alerts and manual entries</p>
+            <p className="text-xs text-slate-400">From your SMS alerts and manual entries</p>
           </div>
           <button
             onClick={onOpenAddModal}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all shadow-md shadow-emerald-600/20"
+            className="shrink-0 flex items-center gap-1.5 h-9 px-3 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-sm font-bold whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" />
-            Add Entry
+            Add
           </button>
         </div>
 
         {recentTxs.length === 0 ? (
           <div className="text-center py-12 px-4 rounded-xl border border-dashed border-slate-800">
-            <div className="w-12 h-12 mx-auto rounded-full bg-slate-900 flex items-center justify-center text-slate-500 mb-3">
+            <div className="w-12 h-12 mx-auto rounded-full bg-slate-900 flex items-center justify-center text-slate-400 mb-3">
               <Wallet className="w-6 h-6" />
             </div>
             <h3 className="text-sm font-semibold text-slate-300">No transactions recorded yet</h3>
-            <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+            <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
               Import your MBL, eSewa or Khalti SMS alerts, or add a transaction yourself.
             </p>
             <div className="mt-4 flex items-center justify-center gap-2">
@@ -199,91 +200,25 @@ export function Dashboard({
               </button>
               <button
                 onClick={onOpenAddModal}
-                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold"
+                className="px-3 py-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-semibold"
               >
                 Add Manual
               </button>
             </div>
           </div>
         ) : (
-          <div className="divide-y divide-slate-800/80">
-            {recentTxs.map((tx) => {
-              const isIncome = tx.type === 'income';
-              const isRefund = tx.type === 'refund';
-              const isTransfer = tx.type === 'transfer';
-
-              return (
-                <div
-                  key={tx.id}
-                  onClick={() => onEditTx(tx)}
-                  className="py-3 flex items-center justify-between hover:bg-slate-800/40 rounded-xl px-2 transition-colors cursor-pointer group"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className={`p-2 rounded-xl shrink-0 ${
-                      isIncome
-                        ? 'bg-emerald-500/10 text-emerald-400'
-                        : isRefund
-                        ? 'bg-amber-500/10 text-amber-400'
-                        : isTransfer
-                        ? 'bg-sky-500/10 text-sky-400'
-                        : 'bg-rose-500/10 text-rose-400'
-                    }`}>
-                      {isIncome || isRefund ? (
-                        <ArrowDownLeft className="w-4 h-4" />
-                      ) : (
-                        <ArrowUpRight className="w-4 h-4" />
-                      )}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-white group-hover:text-emerald-400 transition-colors">
-                          {tx.merchant}
-                        </span>
-                        {tx.source === 'demo' && (
-                          <span className="text-[9px] uppercase font-bold text-amber-400 bg-amber-500/20 px-1 py-0.2 rounded">
-                            Demo
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2 mt-0.5">
-                        <CategoryBadge category={tx.category} size="xs" />
-                        <span className="text-[11px] text-slate-400">
-                          {formatDate(tx.date)}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="text-right">
-                    <div className={`text-xs sm:text-sm font-extrabold ${
-                      isIncome
-                        ? 'text-emerald-400'
-                        : isRefund
-                        ? 'text-amber-400'
-                        : isTransfer
-                        ? 'text-sky-400'
-                        : 'text-rose-400'
-                    }`}>
-                      {isIncome || isRefund ? '+' : '-'}{formatMoney(tx.amount, tx.currency)}
-                    </div>
-                    {isTransfer && (
-                      <span className="text-[10px] text-sky-400/80">Transfer</span>
-                    )}
-                    {isRefund && (
-                      <span className="text-[10px] text-amber-400/80">Refund</span>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+          <div className="-mx-2">
+            {recentTxs.map((tx) => (
+              <TxRow key={tx.id} tx={tx} onEdit={onEditTx} />
+            ))}
           </div>
         )}
       </div>
 
       {/* Data Coverage Disclaimer */}
       <div className="p-3.5 rounded-xl bg-slate-900/50 border border-slate-800 text-center">
-        <p className="text-[11px] text-slate-400 leading-relaxed">
-          <strong>Notice:</strong> Reports reflect imported emails and manually recorded transactions. Cash transactions, unlinked bank accounts, or alerts outside your import filters may not be included.
+        <p className="text-xs text-slate-400 leading-relaxed">
+          <strong>Notice:</strong> Reports cover your imported SMS alerts and manual entries. Cash transactions, unlinked bank accounts, or alerts outside your import filters may not be included.
         </p>
       </div>
     </div>

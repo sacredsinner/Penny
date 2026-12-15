@@ -102,13 +102,13 @@ export function ReviewPage({
 
                     {tx.rawSubject && (
                       <p className="text-xs text-slate-400 mt-1 flex items-center gap-1.5 font-mono">
-                        <Mail className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                        <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                         <span className="truncate max-w-md">{tx.rawSubject}</span>
                       </p>
                     )}
 
                     {tx.notes && (
-                      <p className="text-[11px] text-slate-500 mt-1 italic">
+                      <p className="text-xs text-slate-400 mt-1 italic">
                         {tx.notes}
                       </p>
                     )}
@@ -118,7 +118,7 @@ export function ReviewPage({
                     <div className="text-lg font-extrabold text-white">
                       {formatMoney(tx.amount, tx.currency)}
                     </div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">
+                    <span className="text-xs uppercase font-bold text-slate-400 tracking-wider">
                       Type: {tx.type}
                     </span>
                   </div>
@@ -145,7 +145,7 @@ export function ReviewPage({
                   <button
                     onClick={() => handleApprove(tx)}
                     disabled={isProcessing}
-                    className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md shadow-emerald-600/20 transition-all disabled:opacity-50"
+                    className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-bold shadow-md shadow-black/20 transition-all disabled:opacity-50"
                   >
                     <Check className="w-3.5 h-3.5" />
                     {isProcessing ? 'Confirming...' : 'Approve & Confirm'}

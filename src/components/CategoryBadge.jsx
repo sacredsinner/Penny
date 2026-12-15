@@ -17,7 +17,7 @@ const CATEGORY_STYLES = {
 
 export function CategoryBadge({ category, size = 'sm' }) {
   const style = CATEGORY_STYLES[category] || CATEGORY_STYLES['General'];
-  const sizeClasses = size === 'xs' ? 'text-[10px] px-2 py-0.5' : 'text-xs px-2.5 py-1';
+  const sizeClasses = size === 'xs' ? 'text-xs px-2 py-0.5' : 'text-xs px-2.5 py-1';
 
   return (
     <span className={`inline-flex items-center font-medium rounded-full border ${style} ${sizeClasses}`}>

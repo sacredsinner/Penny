@@ -140,7 +140,7 @@ export function SettingsPage({
           <MessageSquare className="w-4 h-4 text-emerald-400" />
           SMS Sources
         </h2>
-        <p className="text-[11px] text-slate-400 -mt-2">
+        <p className="text-xs text-slate-400 -mt-2">
           Penny only reads messages from the senders switched on here. Everything else on your phone is skipped before anything is uploaded.
         </p>
 
@@ -156,7 +156,7 @@ export function SettingsPage({
               >
                 <div className="text-xs">
                   <p className="font-semibold text-slate-200">{source.label}</p>
-                  <p className="text-[11px] text-slate-400">{source.kind === 'bank' ? 'Bank account alerts' : 'Digital wallet alerts'}</p>
+                  <p className="text-xs text-slate-400">{source.kind === 'bank' ? 'Bank account alerts' : 'Digital wallet alerts'}</p>
                 </div>
                 <span className="relative inline-flex items-center">
                   <input
@@ -181,9 +181,9 @@ export function SettingsPage({
             value={customText}
             onChange={e => { setCustomText(e.target.value); setSavedNote(''); }}
             placeholder="e.g. NABIL, NICASIA"
-            className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-200 placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+            className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
           />
-          <p className="text-[11px] text-slate-500">
+          <p className="text-xs text-slate-400">
             Comma-separated. Use this if your bank's sender name isn't matched, or to add another bank or wallet.
           </p>
         </div>
@@ -191,7 +191,7 @@ export function SettingsPage({
         {smsService.isAvailable() && <label className="flex items-center justify-between gap-3 text-xs p-3 rounded-xl bg-slate-900/60 border border-slate-800 cursor-pointer">
           <div>
             <p className="font-semibold text-slate-200">Import new alerts automatically</p>
-            <p className="text-[11px] text-slate-400">While the Penny app is open on your phone</p>
+            <p className="text-xs text-slate-400">While the Penny app is open on your phone</p>
           </div>
           <input
             type="checkbox"
@@ -205,12 +205,12 @@ export function SettingsPage({
           <button
             onClick={handleSaveSources}
             disabled={savingSources || !unsaved}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-bold transition-all disabled:opacity-40"
           >
             <Save className="w-3.5 h-3.5" />
             {savingSources ? 'Saving...' : 'Save sources'}
           </button>
-          {savedNote && !unsaved && <span className="text-[11px] text-emerald-400 font-semibold">{savedNote}</span>}
+          {savedNote && !unsaved && <span className="text-xs text-emerald-400 font-semibold">{savedNote}</span>}
           <button
             onClick={onOpenSmsModal}
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors"
@@ -221,7 +221,7 @@ export function SettingsPage({
         </div>
 
         {user?.smsConfig?.lastSync && (
-          <p className="text-[11px] text-slate-500">
+          <p className="text-xs text-slate-400">
             Last import: {new Date(user.smsConfig.lastSync).toLocaleString()}
           </p>
         )}
@@ -230,7 +230,7 @@ export function SettingsPage({
         <div className="p-3.5 rounded-xl bg-indigo-950/30 border border-indigo-500/30 flex items-center justify-between gap-3">
           <div className="text-xs">
             <span className="font-bold text-indigo-300">Try with sample alerts (demo data)</span>
-            <p className="text-slate-400 text-[11px]">
+            <p className="text-slate-400 text-xs">
               Imports example MBL, eSewa and Khalti messages so you can see how parsing and reports work.
             </p>
           </div>
@@ -256,7 +256,7 @@ export function SettingsPage({
           <div className="flex items-center justify-between text-xs p-3 rounded-xl bg-slate-900/60 border border-slate-800">
             <div>
               <p className="font-semibold text-slate-200">Delete SMS-Imported Data</p>
-              <p className="text-[11px] text-slate-400">Erases transactions imported from SMS. Manual entries are kept.</p>
+              <p className="text-xs text-slate-400">Erases transactions imported from SMS. Manual entries are kept.</p>
             </div>
             <button
               onClick={handleClearImported}
@@ -270,7 +270,7 @@ export function SettingsPage({
           <div className="flex items-center justify-between text-xs p-3 rounded-xl bg-slate-900/60 border border-slate-800">
             <div>
               <p className="font-semibold text-slate-200">Delete Demo Data</p>
-              <p className="text-[11px] text-slate-400">Removes all sample demo transactions.</p>
+              <p className="text-xs text-slate-400">Removes all sample demo transactions.</p>
             </div>
             <button
               onClick={handleClearDemoData}
@@ -284,7 +284,7 @@ export function SettingsPage({
           <div className="flex items-center justify-between text-xs p-3 rounded-xl bg-rose-500/5 border border-rose-500/20">
             <div>
               <p className="font-semibold text-rose-300">Reset All Transactions</p>
-              <p className="text-[11px] text-slate-400">Permanently clears all transactions from your account.</p>
+              <p className="text-xs text-slate-400">Permanently clears all transactions from your account.</p>
             </div>
             <button
               onClick={handleClearAll}

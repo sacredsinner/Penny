@@ -56,7 +56,7 @@ export function ReportsPage({ reports, transactions }) {
   const currenciesAvailable = Object.keys(reports || {});
   const currentCurrency = currenciesAvailable.includes(activeCurrency)
     ? activeCurrency
-    : (currenciesAvailable[0] || 'USD');
+    : (currenciesAvailable[0] || 'NPR');
 
   const rep = reports?.[currentCurrency] || {
     totalExpenses: 0,
@@ -164,7 +164,7 @@ export function ReportsPage({ reports, transactions }) {
   };
 
   const handleExport = () => {
-    const curTxs = transactions.filter(t => (t.currency || 'USD') === currentCurrency && t.status === 'confirmed');
+    const curTxs = transactions.filter(t => (t.currency || 'NPR') === currentCurrency && t.status === 'confirmed');
     exportTransactionsToCsv(curTxs);
   };
 
@@ -180,15 +180,15 @@ export function ReportsPage({ reports, transactions }) {
         </div>
 
         <div className="flex items-center gap-2">
-          {/* Currency Isolation Selector */}
-          <div className="flex items-center gap-1.5 p-1 bg-slate-900 rounded-xl border border-slate-800">
-            {['USD', 'EUR', 'GBP', 'AUD', 'CAD'].map((curr) => (
+          {/* Currency Isolation Selector (phones use the currency picker in the header) */}
+          <div className="hidden sm:flex items-center gap-1.5 p-1 bg-slate-900 rounded-xl border border-slate-800">
+            {['NPR', 'USD', 'EUR', 'GBP', 'AUD', 'CAD'].map((curr) => (
               <button
                 key={curr}
                 onClick={() => setActiveCurrency(curr)}
                 className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
                   currentCurrency === curr
-                    ? 'bg-emerald-600 text-white shadow-sm'
+                    ? 'bg-emerald-400 text-slate-950 shadow-sm'
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
@@ -199,7 +199,7 @@ export function ReportsPage({ reports, transactions }) {
 
           <button
             onClick={handleExport}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition-colors"
+            className="flex items-center gap-1.5 h-10 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold border border-slate-700 transition-colors"
           >
             <Download className="w-3.5 h-3.5" />
             Export CSV
@@ -218,7 +218,7 @@ export function ReportsPage({ reports, transactions }) {
           <div className="text-xl font-extrabold text-rose-400">
             {formatMoney(rep.totalExpenses, currentCurrency)}
           </div>
-          <span className="text-[10px] text-slate-400 mt-1 block">
+          <span className="text-xs text-slate-400 mt-1 block">
             {rep.totalRefunds > 0 ? `Includes -${formatMoney(rep.totalRefunds, currentCurrency)} refunds` : 'All categorized expenses'}
           </span>
         </div>
@@ -232,7 +232,7 @@ export function ReportsPage({ reports, transactions }) {
           <div className="text-xl font-extrabold text-emerald-400">
             {formatMoney(rep.totalIncome, currentCurrency)}
           </div>
-          <span className="text-[10px] text-slate-400 mt-1 block">
+          <span className="text-xs text-slate-400 mt-1 block">
             Payroll & deposits
           </span>
         </div>
@@ -246,7 +246,7 @@ export function ReportsPage({ reports, transactions }) {
           <div className={`text-xl font-extrabold ${rep.netCashFlow >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
             {formatMoney(rep.netCashFlow, currentCurrency)}
           </div>
-          <span className="text-[10px] text-slate-400 mt-1 block">
+          <span className="text-xs text-slate-400 mt-1 block">
             Income minus expenses
           </span>
         </div>
@@ -260,7 +260,7 @@ export function ReportsPage({ reports, transactions }) {
           <div className="text-xl font-extrabold text-sky-400">
             {formatMoney(rep.totalTransfers, currentCurrency)}
           </div>
-          <span className="text-[10px] text-slate-400 mt-1 block">
+          <span className="text-xs text-slate-400 mt-1 block">
             Not double-counted as spending
           </span>
         </div>
@@ -273,9 +273,9 @@ export function ReportsPage({ reports, transactions }) {
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="text-sm font-bold text-white">Monthly Spending Trends</h2>
-              <p className="text-[11px] text-slate-400">Comparing income and expenses over time</p>
+              <p className="text-xs text-slate-400">Comparing income and expenses over time</p>
             </div>
-            <Calendar className="w-4 h-4 text-slate-500" />
+            <Calendar className="w-4 h-4 text-slate-400" />
           </div>
           <div className="h-64 sm:h-72">
             <Bar data={trendsChartData} options={trendsOptions} />
@@ -287,9 +287,9 @@ export function ReportsPage({ reports, transactions }) {
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="text-sm font-bold text-white">Category Breakdown</h2>
-              <p className="text-[11px] text-slate-400">Distribution of spending</p>
+              <p className="text-xs text-slate-400">Distribution of spending</p>
             </div>
-            <Layers className="w-4 h-4 text-slate-500" />
+            <Layers className="w-4 h-4 text-slate-400" />
           </div>
           <div className="h-64 sm:h-72 relative flex items-center justify-center">
             <Doughnut data={doughnutData} options={doughnutOptions} />
@@ -301,7 +301,7 @@ export function ReportsPage({ reports, transactions }) {
       <div className="glass-card rounded-2xl p-5">
         <h2 className="text-sm font-bold text-white mb-3">Expenses by Category ({currentCurrency})</h2>
         {categoryEntries.length === 0 ? (
-          <p className="text-xs text-slate-500 py-4 text-center">No categorized expenses recorded in this currency.</p>
+          <p className="text-xs text-slate-400 py-4 text-center">No categorized expenses recorded in this currency.</p>
         ) : (
           <div className="divide-y divide-slate-800">
             {categoryEntries.map(([cat, amt]) => {
@@ -310,7 +310,7 @@ export function ReportsPage({ reports, transactions }) {
                 <div key={cat} className="py-2.5 flex items-center justify-between text-xs">
                   <div className="flex items-center gap-2.5">
                     <CategoryBadge category={cat} size="sm" />
-                    <span className="text-slate-400 text-[11px] font-medium">{pct}% of total</span>
+                    <span className="text-slate-400 text-xs font-medium">{pct}% of total</span>
                   </div>
                   <span className="font-bold text-slate-200">
                     {formatMoney(amt, currentCurrency)}
@@ -326,7 +326,7 @@ export function ReportsPage({ reports, transactions }) {
       <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 flex items-start gap-3">
         <Info className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
         <p className="text-xs text-slate-400 leading-relaxed">
-          <strong className="text-slate-300">Coverage Notice:</strong> Reports cover imported and manually recorded transactions, not necessarily all spending. Cash purchases, unlinked bank accounts, or financial transactions outside your imported email senders are not included. Keep different currencies separated to ensure accurate financial figures.
+          <strong className="text-slate-300">Coverage Notice:</strong> Reports cover imported and manually recorded transactions, not necessarily all spending. Cash purchases, unlinked bank accounts, or financial transactions outside your enabled SMS senders are not included. Keep different currencies separated to ensure accurate financial figures.
         </p>
       </div>
     </div>
