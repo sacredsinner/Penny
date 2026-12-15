@@ -14,10 +14,13 @@ import { ReportsPage } from './pages/ReportsPage';
 import { GoalsPage } from './pages/GoalsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { AuthPage } from './pages/AuthPage';
+import { MorePage } from './pages/MorePage';
+import { useTheme } from './utils/theme';
 import { Plus, LayoutDashboard, Receipt, AlertCircle, PieChart, Target, Settings } from 'lucide-react';
 
 export function App() {
   const { user, loading: authLoading, activeCurrency, refreshUser } = useAuth();
+  useTheme(); // keeps light/dark in step with the setting and the phone
 
   const [activeTab, setActiveTab] = useState('dashboard');
   const [transactions, setTransactions] = useState([]);
@@ -76,7 +79,7 @@ export function App() {
 
   if (authLoading) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400">
+      <div className="min-h-screen bg-[#F6F7F9] dark:bg-[#0B0E14] flex items-center justify-center text-slate-500 dark:text-slate-400">
         <div className="flex flex-col items-center gap-3">
           <div className="w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
           <span className="text-xs font-semibold">Loading Penny...</span>
@@ -135,16 +138,16 @@ export function App() {
   };
 
   const desktopTabs = [
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'dashboard', label: 'Home', icon: LayoutDashboard },
     { id: 'transactions', label: 'Activity', icon: Receipt },
-    { id: 'review', label: 'Review Queue', icon: AlertCircle, badge: reviewCount },
+    { id: 'review', label: 'Review', icon: AlertCircle, badge: reviewCount },
     { id: 'reports', label: 'Reports', icon: PieChart },
-    { id: 'goals', label: 'Savings Goals', icon: Target },
+    { id: 'goals', label: 'Budget & goals', icon: Target },
     { id: 'settings', label: 'Settings', icon: Settings }
   ];
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col selection:bg-emerald-500 selection:text-white">
+    <div className="min-h-screen bg-[#F6F7F9] dark:bg-[#0B0E14] text-slate-800 dark:text-slate-100 flex flex-col selection:bg-indigo-500 selection:text-white">
       {/* Top Navbar */}
       <Navbar
         onOpenSmsModal={() => setIsSmsModalOpen(true)}
@@ -160,7 +163,7 @@ export function App() {
       )}
 
       {/* Desktop Secondary Navigation Bar */}
-      <nav className="hidden sm:block border-b border-slate-800/60 bg-slate-900/40 px-4">
+      <nav className="hidden sm:block px-4 pt-3">
         <div className="max-w-5xl mx-auto flex items-center gap-1 py-1">
           {desktopTabs.map((tab) => {
             const Icon = tab.icon;
@@ -171,14 +174,14 @@ export function App() {
                 onClick={() => setActiveTab(tab.id)}
                 className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all relative ${
                   isActive
-                    ? 'bg-slate-800 text-emerald-400 shadow-sm'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
+                    ? 'bg-indigo-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-white dark:hover:bg-slate-800/40'
                 }`}
               >
                 <Icon className="w-4 h-4" />
                 <span>{tab.label}</span>
                 {tab.badge > 0 && (
-                  <span className="px-1.5 py-0.2 rounded-full text-xs font-bold bg-amber-500 text-slate-950">
+                  <span className="px-1.5 rounded-full text-xs font-bold bg-amber-400 text-slate-950">
                     {tab.badge}
                   </span>
                 )}
@@ -189,7 +192,7 @@ export function App() {
       </nav>
 
       {/* Main Content Area */}
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 pt-5 pb-40 sm:pb-16">
+      <main className="flex-1 max-w-5xl w-full mx-auto px-4 pt-4 pb-32 sm:pb-16">
         {activeTab === 'dashboard' && (
           <Dashboard
             transactions={transactions}
@@ -249,8 +252,16 @@ export function App() {
         {activeTab === 'goals' && (
           <GoalsPage
             goal={goal}
+            transactions={transactions}
             onSaveGoal={handleSaveGoal}
-            loading={dataLoading}
+          />
+        )}
+
+        {activeTab === 'more' && (
+          <MorePage
+            reviewCount={reviewCount}
+            onOpen={setActiveTab}
+            onOpenSmsModal={() => setIsSmsModalOpen(true)}
           />
         )}
 
@@ -263,25 +274,14 @@ export function App() {
         )}
       </main>
 
-      {/* Floating Action Button for Mobile (only where adding makes sense) */}
-      {(activeTab === 'dashboard' || activeTab === 'transactions') && (
-        <button
-          onClick={() => {
-            setEditingTx(null);
-            setIsAddTxModalOpen(true);
-          }}
-          style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 80px)' }}
-          className="fixed right-4 z-40 sm:hidden w-14 h-14 grid place-items-center rounded-2xl bg-emerald-400 text-slate-950 shadow-lg shadow-black/40 touch-press focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
-          aria-label="Add transaction"
-        >
-          <Plus className="w-6 h-6" aria-hidden="true" />
-        </button>
-      )}
-
       {/* Mobile Bottom Navigation Bar */}
       <BottomNav
         activeTab={activeTab}
         onSelectTab={setActiveTab}
+        onAdd={() => {
+          setEditingTx(null);
+          setIsAddTxModalOpen(true);
+        }}
         reviewCount={reviewCount}
       />
 
@@ -300,6 +300,7 @@ export function App() {
           setEditingTx(null);
         }}
         onSave={handleSaveTx}
+        onDelete={handleDeleteTx}
         editingTx={editingTx}
         defaultCurrency={activeCurrency}
       />

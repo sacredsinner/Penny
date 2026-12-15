@@ -4,8 +4,8 @@
   "description": "Expense tracking from your bank and wallet SMS alerts, with reports and savings goals",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#090d16",
-  "theme_color": "#10b981",
+  "background_color": "#F6F7F9",
+  "theme_color": "#4F46E5",
   "orientation": "portrait-primary",
   "icons": [
     {

@@ -2,32 +2,39 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Aurea style: Soft Alabaster in light mode, Obsidian Charcoal at night */
 :root {
-  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  font-family: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  color-scheme: light;
+}
+:root.dark {
   color-scheme: dark;
 }
 
 body {
   margin: 0;
   padding: 0;
-  background-color: #030712;
-  color: #f9fafb;
+  background-color: #F6F7F9;
+  color: #0f172a;
   overflow-x: hidden;
   -webkit-tap-highlight-color: transparent;
 }
-
-/* Safe area support for iOS notches and home indicator */
-.safe-bottom {
-  padding-bottom: env(safe-area-inset-bottom, 16px);
+.dark body {
+  background-color: #0B0E14;
+  color: #f1f5f9;
 }
 
+/* Safe area support for notches and the home indicator */
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
 .safe-top {
   padding-top: env(safe-area-inset-top, 0px);
 }
 
-/* Custom scrollbars */
+/* Scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -36,30 +43,71 @@ body {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #374151;
+  background: #cbd5e1;
   border-radius: 9999px;
 }
-::-webkit-scrollbar-thumb:hover {
-  background: #4b5563;
+.dark ::-webkit-scrollbar-thumb {
+  background: #334155;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
-/* Glassmorphism helpers */
+/* Top bar: frosted canvas colour */
 .glass-panel {
-  background: rgba(17, 24, 39, 0.75);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(246, 247, 249, 0.85);
+  backdrop-filter: blur(16px) saturate(1.6);
+  -webkit-backdrop-filter: blur(16px) saturate(1.6);
+  border-color: rgba(226, 232, 240, 0.8);
+}
+.dark .glass-panel {
+  background: rgba(11, 14, 20, 0.85);
+  border-color: rgba(30, 41, 59, 0.9);
 }
 
+/* Cards: white with a hairline border, Elevated Surface at night */
 .glass-card {
-  background: rgba(31, 41, 55, 0.6);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: #ffffff;
+  border: 1px solid rgba(226, 232, 240, 0.75);
+  box-shadow: 0 1px 0 0 rgba(0, 0, 0, 0.05);
+}
+.dark .glass-card {
+  background: #151A24;
+  border-color: rgba(30, 41, 59, 0.9);
+  box-shadow: none;
 }
 
-/* Touch active effects */
+/* Bottom dock: frosted glass */
+.glass-dock {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(20px) saturate(1.8);
+  -webkit-backdrop-filter: blur(20px) saturate(1.8);
+  border: 1px solid rgba(226, 232, 240, 0.8);
+  box-shadow: 0 10px 15px -3px rgba(15, 23, 42, 0.1), 0 4px 6px -4px rgba(15, 23, 42, 0.1);
+}
+.dark .glass-dock {
+  background: rgba(19, 24, 36, 0.9);
+  border-color: rgba(30, 41, 59, 0.9);
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.4);
+}
+
+/* Money figures line up */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Touch feedback */
 .touch-press:active {
   transform: scale(0.97);
   transition: transform 0.1s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

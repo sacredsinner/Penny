@@ -32,6 +32,11 @@ import {
 } from './utils/budgetCalculations.js';
 import { getJwtSecret } from './utils/secrets.js';
 import { importSms, demoMessages } from './utils/smsImport.js';
+import { getBackend as getStorageBackend } from './utils/storage.js';
+import { setBackendProvider } from './utils/backend.js';
+
+// The server stores data in Upstash Redis (or a local JSON file in development)
+setBackendProvider(getStorageBackend);
 
 
 

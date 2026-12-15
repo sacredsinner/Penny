@@ -17,9 +17,17 @@ export default {
           700: '#047857',
           900: '#064e3b',
         },
+        // Aurea design tokens
+        canvas: { light: '#F6F7F9', dark: '#0B0E14' },
+        surface: { dark: '#151A24', sunken: '#0F131C', dock: '#131824' },
       },
       fontFamily: {
-        sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+        sans: ['"Plus Jakarta Sans Variable"', '"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+      },
+      boxShadow: {
+        '2xs': '0 1px 0 0 rgb(0 0 0 / 0.05)',
+        card: '0 1px 2px 0 rgb(15 23 42 / 0.04), 0 1px 0 0 rgb(15 23 42 / 0.03)',
       },
     },
   },

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { smsService } from '../services/smsService';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -27,6 +27,16 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
   const [pasteSource, setPasteSource] = useState(enabled[0] || customSenders[0] || '');
   const [result, setResult] = useState(null);
   const [progress, setProgress] = useState(null);
+  const dialogRef = useRef(null);
+
+  // Escape closes the sheet; focus moves into it for screen readers
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    dialogRef.current?.focus();
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -127,16 +137,17 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm overflow-y-auto">
-      <div className="relative w-full max-w-lg glass-panel rounded-2xl border border-slate-700/80 shadow-2xl p-6 text-slate-100">
-        <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/40 dark:bg-black/60 backdrop-blur-sm" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Import from SMS" className="relative w-full sm:max-w-lg focus:outline-none max-h-[92vh] overflow-y-auto no-scrollbar rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#151A24] border border-slate-200/80 dark:border-slate-800 shadow-2xl p-5 pb-8 sm:pb-5 text-slate-800 dark:text-slate-100 safe-bottom">
+        <div className="mx-auto -mt-2 mb-3 h-1 w-10 rounded-full bg-slate-200 dark:bg-slate-700 sm:hidden" aria-hidden="true" />
+        <div className="flex items-center justify-between pb-3">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-sky-500/10 text-sky-400 border border-sky-500/20">
-              <MessageSquare className="w-5 h-5" />
+            <div className="w-11 h-11 rounded-2xl grid place-items-center bg-indigo-500/10 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300">
+              <MessageSquare className="w-5 h-5" aria-hidden="true" />
             </div>
             <div>
-              <h2 className="text-base font-bold">Import from SMS</h2>
-              <p className="text-xs text-slate-400">
+              <h2 className="text-base font-extrabold text-slate-900 dark:text-white">Import from SMS</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Reading: {[...SMS_SOURCES.filter(s => enabled.includes(s.id)).map(s => s.shortLabel), ...customSenders].join(', ') || 'no sources'}
               </p>
             </div>
@@ -144,14 +155,14 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
           <button
             onClick={onClose}
             aria-label="Close"
-            className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            className="w-9 h-9 rounded-full bg-slate-100 dark:bg-slate-800 grid place-items-center text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
         {nothingEnabled && (
-          <div className="mt-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 flex items-start gap-2">
+          <div className="mt-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-800 dark:text-amber-200 flex items-start gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>
               All SMS sources are switched off.{' '}
@@ -166,7 +177,7 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
             <button
               onClick={handleScanDeviceSms}
               disabled={loading || nothingEnabled}
-              className="w-full py-3 rounded-xl bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 text-white font-bold text-xs shadow-lg shadow-sky-500/20 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+              className="w-full h-12 rounded-2xl bg-gradient-to-r from-indigo-600 via-indigo-600 to-sky-500 hover:from-indigo-500 hover:to-sky-400 text-white font-bold text-sm shadow-lg shadow-indigo-600/20 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
               {!loading
@@ -177,18 +188,18 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
                 ? `Reading SMS ${progress.done.toLocaleString()} of ${progress.total.toLocaleString()}...`
                 : 'Reading your SMS...'}
             </button>
-            <p className="text-xs text-slate-400 mt-2">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-2">
               Checks every message in your inbox and keeps only alerts from the sources above. Already-imported ones are skipped.
             </p>
           </div>
         ) : user?.isLocal ? null : (
-          <div className="my-4 p-3.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-300 space-y-1">
-            <div className="flex items-center gap-2 font-semibold text-sky-400">
+          <div className="my-4 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 space-y-1">
+            <div className="flex items-center gap-2 font-semibold text-sky-700 dark:text-sky-400">
               <Smartphone className="w-4 h-4" />
               <span>New alerts can arrive automatically</span>
             </div>
-            <p className="text-slate-400 text-xs">
-              Set up <strong className="text-slate-200">Auto-forward from your phone</strong> in{' '}
+            <p className="text-slate-500 dark:text-slate-400 text-xs">
+              Set up <strong className="text-slate-700 dark:text-slate-200">Auto-forward from your phone</strong> in{' '}
               {onOpenSettings ? <button className="underline" onClick={onOpenSettings}>Settings</button> : 'Settings'}
               {' '}so alerts are imported as they arrive. You can also paste an alert below.
             </p>
@@ -197,8 +208,8 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
 
         {/* Result */}
         {result && (
-          <div className="mb-4 p-3.5 rounded-xl bg-slate-900 border border-emerald-500/30 text-xs space-y-1">
-            <div className="flex items-center gap-2 font-bold text-emerald-400">
+          <div className="mb-4 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-emerald-500/30 text-xs space-y-1">
+            <div className="flex items-center gap-2 font-bold text-emerald-700 dark:text-emerald-400">
               <Check className="w-4 h-4" />
               <span>
                 {result.imported > 0
@@ -206,14 +217,14 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
                   : 'No new transactions found'}
               </span>
             </div>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               {result.scanned.toLocaleString()} message{result.scanned === 1 ? '' : 's'} checked · {result.fromYourSources.toLocaleString()} from your sources
               {result.alreadyImported ? ` · ${result.alreadyImported} already imported` : ''}
               {result.ignored ? ` · ${result.ignored} skipped (OTPs, balances, failed or promo)` : ''}
             </p>
             {result.otherMoneySenders?.length > 0 && (
-              <div className="pt-2 mt-2 border-t border-slate-800 space-y-2">
-                <p className="text-xs text-slate-300">
+              <div className="pt-2 mt-2 border-t border-slate-200/80 dark:border-slate-800 space-y-2">
+                <p className="text-xs text-slate-600 dark:text-slate-300">
                   These senders also sent money alerts but aren't switched on. Add any that are yours, then scan again:
                 </p>
                 <div className="flex flex-wrap gap-2">
@@ -223,9 +234,9 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
                       type="button"
                       onClick={() => handleAddSender(sender)}
                       disabled={loading || customSenders.some(c => c.toLowerCase() === sender.toLowerCase())}
-                      className="h-9 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-semibold disabled:opacity-50"
+                      className="h-9 px-3 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-semibold disabled:opacity-50"
                     >
-                      {customSenders.some(c => c.toLowerCase() === sender.toLowerCase()) ? `✓ ${sender}` : `+ ${sender}`} <span className="text-slate-400">({count})</span>
+                      {customSenders.some(c => c.toLowerCase() === sender.toLowerCase()) ? `✓ ${sender}` : `+ ${sender}`} <span className="text-slate-500 dark:text-slate-400">({count})</span>
                     </button>
                   ))}
                 </div>
@@ -235,14 +246,14 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
         )}
 
         {/* Paste */}
-        <div className="space-y-3 pt-2 border-t border-slate-800">
+        <div className="space-y-3 pt-2 border-t border-slate-200/80 dark:border-slate-800">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-300">Paste an SMS alert</span>
+            <span className="text-xs font-bold text-slate-600 dark:text-slate-300">Paste an SMS alert</span>
             <button
               type="button"
               onClick={handleLoadDemo}
               disabled={loading}
-              className="text-xs font-semibold text-sky-400 hover:text-sky-300"
+              className="h-9 -my-2 px-1 inline-flex items-center text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300"
             >
               Load demo alerts
             </button>
@@ -254,7 +265,7 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
               onChange={(e) => setPasteSource(e.target.value)}
               disabled={sourceOptions.length === 0}
               aria-label="Who sent this SMS"
-              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-sky-500"
+              className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
             >
               {sourceOptions.length === 0 && <option value="">No sources switched on</option>}
               {sourceOptions.map(o => <option key={o.value} value={o.value}>From: {o.label}</option>)}
@@ -264,13 +275,13 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
               value={pastedSms}
               onChange={(e) => setPastedSms(e.target.value)}
               placeholder="e.g. Your A/C 01XXXX0012 has been debited by NPR 1,500.00 for Bhatbhateni. Avl Bal: NPR 25,340.50 -MBL"
-              className="w-full bg-slate-900 border border-slate-700 rounded-lg p-3 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500 font-mono"
+              className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg p-3 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-sky-500 font-mono"
             />
-            <p className="text-xs text-slate-400">Paste several messages at once by leaving a blank line between them.</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">Paste several messages at once by leaving a blank line between them.</p>
             <button
               type="submit"
               disabled={loading || !pastedSms.trim() || !pasteSource}
-              className="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
+              className="w-full h-11 rounded-2xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-200 disabled:text-slate-500 dark:disabled:bg-slate-800 dark:disabled:text-slate-400 text-white font-bold text-sm flex items-center justify-center gap-1.5 transition-colors"
             >
               <Send className="w-3.5 h-3.5" />
               {loading ? 'Processing...' : 'Import'}

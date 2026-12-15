@@ -1,23 +1,51 @@
-import React, { useState, useEffect } from 'react';
-import { X, Check } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { X, Check, CalendarDays, Hash, StickyNote, Trash2 } from 'lucide-react';
 import { todayLocalIso } from '../utils/formatters';
+import { CURRENCY_SYMBOLS } from '../utils/currency';
+import { categoryStyle } from '../utils/categoryStyle';
+import { suggestCategory } from '../../netlify/functions/utils/smsParser.js';
 
 const CATEGORIES = [
   'Groceries',
   'Dining & Food',
-  'Utilities & Bills',
-  'Subscriptions & Software',
-  'Transport & Fuel',
   'Shopping',
+  'Transport & Fuel',
+  'Utilities & Bills',
   'Health & Fitness',
+  'Subscriptions & Software',
   'Travel',
+  'Fees & Banking',
   'Income & Salary',
   'Transfers & Repayments',
-  'Fees & Banking',
   'General'
 ];
 
-export function TransactionModal({ isOpen, onClose, onSave, editingTx, defaultCurrency = 'NPR' }) {
+// Short labels for the category tiles
+const SHORT = {
+  'Dining & Food': 'Dining',
+  'Transport & Fuel': 'Transport',
+  'Utilities & Bills': 'Bills',
+  'Health & Fitness': 'Health',
+  'Subscriptions & Software': 'Subs',
+  'Fees & Banking': 'Fees',
+  'Income & Salary': 'Income',
+  'Transfers & Repayments': 'Transfers'
+};
+
+const TYPES = [
+  { id: 'expense', label: 'Expense' },
+  { id: 'income', label: 'Income' },
+  { id: 'transfer', label: 'Transfer' },
+  { id: 'refund', label: 'Refund' }
+];
+
+const QUICK_AMOUNTS = { NPR: [100, 500, 1000, 5000], default: [10, 25, 50, 100] };
+
+const field =
+  'w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 text-sm font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 dark:focus:border-emerald-500';
+const label = 'flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400 mb-1.5';
+
+export function TransactionModal({ isOpen, onClose, onSave, onDelete, editingTx, defaultCurrency = 'NPR' }) {
   const [amount, setAmount] = useState('');
   const [currency, setCurrency] = useState(defaultCurrency);
   const [merchant, setMerchant] = useState('');
@@ -27,8 +55,10 @@ export function TransactionModal({ isOpen, onClose, onSave, editingTx, defaultCu
   const [referenceNumber, setReferenceNumber] = useState('');
   const [notes, setNotes] = useState('');
   const [loading, setLoading] = useState(false);
+  const categoryTouched = useRef(false);
 
   useEffect(() => {
+    categoryTouched.current = Boolean(editingTx);
     if (editingTx) {
       setAmount(editingTx.amount || '');
       setCurrency(editingTx.currency || defaultCurrency);
@@ -50,26 +80,31 @@ export function TransactionModal({ isOpen, onClose, onSave, editingTx, defaultCu
     }
   }, [editingTx, defaultCurrency, isOpen]);
 
-  // Quick auto-suggest category when typing merchant
+  // Escape closes the sheet (keyboard and switch users)
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
+  // Suggest a category from the merchant name (same rules as SMS imports),
+  // until the user picks one themselves
   const handleMerchantChange = (e) => {
     const val = e.target.value;
     setMerchant(val);
-    const lower = val.toLowerCase();
-    if (lower.includes('trader joe') || lower.includes('whole foods') || lower.includes('safeway') || lower.includes('kroger') || lower.includes('aldi')) {
-      setCategory('Groceries');
-    } else if (lower.includes('starbucks') || lower.includes('mcdonald') || lower.includes('uber eats') || lower.includes('doordash') || lower.includes('cafe') || lower.includes('pizza') || lower.includes('chipotle')) {
-      setCategory('Dining & Food');
-    } else if (lower.includes('netflix') || lower.includes('spotify') || lower.includes('apple') || lower.includes('github') || lower.includes('openai') || lower.includes('prime')) {
-      setCategory('Subscriptions & Software');
-    } else if (lower.includes('shell') || lower.includes('chevron') || lower.includes('uber') || lower.includes('lyft') || lower.includes('gas') || lower.includes('transit')) {
-      setCategory('Transport & Fuel');
-    } else if (lower.includes('amazon') || lower.includes('target') || lower.includes('walmart') || lower.includes('best buy') || lower.includes('zara')) {
-      setCategory('Shopping');
-    } else if (lower.includes('cvs') || lower.includes('walgreens') || lower.includes('gym') || lower.includes('pharmacy')) {
-      setCategory('Health & Fitness');
-    } else if (lower.includes('payroll') || lower.includes('salary') || lower.includes('direct deposit')) {
-      setCategory('Income & Salary');
-      setType('income');
+    if (!categoryTouched.current && val.trim().length >= 3) {
+      const suggested = suggestCategory(val, '');
+      if (suggested && suggested !== 'General') setCategory(suggested);
+    }
+  };
+
+  const chooseType = (id) => {
+    setType(id);
+    if (!categoryTouched.current) {
+      if (id === 'income') setCategory('Income & Salary');
+      else if (id === 'transfer') setCategory('Transfers & Repayments');
+      else if (category === 'Income & Salary' || category === 'Transfers & Repayments') setCategory('General');
     }
   };
 
@@ -78,7 +113,7 @@ export function TransactionModal({ isOpen, onClose, onSave, editingTx, defaultCu
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!amount || isNaN(parseFloat(amount)) || parseFloat(amount) <= 0) {
-      alert('Please enter a valid positive amount.');
+      alert('Please enter an amount above zero.');
       return;
     }
 
@@ -96,182 +131,219 @@ export function TransactionModal({ isOpen, onClose, onSave, editingTx, defaultCu
       });
       onClose();
     } catch (err) {
-      alert(`Error saving transaction: ${err.message}`);
+      alert(`Couldn't save: ${err.message}`);
     } finally {
       setLoading(false);
     }
   };
 
+  const symbol = (CURRENCY_SYMBOLS[currency] || currency).trim();
+  const quick = QUICK_AMOUNTS[currency] || QUICK_AMOUNTS.default;
+  const typeLabel = TYPES.find(t => t.id === type)?.label.toLowerCase() || 'transaction';
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm overflow-y-auto">
-      <div className="relative w-full max-w-md glass-panel rounded-2xl border border-slate-700/80 shadow-2xl p-6 text-slate-100">
-        <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-          <h2 className="text-base font-bold">
-            {editingTx ? 'Edit Transaction' : 'Record Transaction'}
-          </h2>
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/40 dark:bg-black/60 backdrop-blur-sm"
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <form
+        onSubmit={handleSubmit}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="tx-sheet-title"
+        className="relative w-full sm:max-w-md max-h-[92vh] overflow-y-auto no-scrollbar rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#151A24] border border-slate-200/80 dark:border-slate-800 shadow-2xl p-5 pb-8 sm:pb-5 space-y-4 text-slate-900 dark:text-white safe-bottom"
+      >
+        <div className="mx-auto -mt-2 mb-1 h-1 w-10 rounded-full bg-slate-200 dark:bg-slate-700 sm:hidden" aria-hidden="true" />
+
+        {/* Title */}
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 id="tx-sheet-title" className="text-base font-extrabold">
+              {editingTx ? 'Edit transaction' : 'New transaction'}
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {editingTx?.source === 'sms' ? 'Imported from an SMS alert' : 'Budgets and reports update right away'}
+            </p>
+          </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            aria-label="Close"
+            className="w-9 h-9 rounded-full bg-slate-100 dark:bg-slate-800 grid place-items-center text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
-          {/* Amount & Currency */}
-          <div className="grid grid-cols-3 gap-2">
-            <div className="col-span-2">
-              <label className="block text-xs font-semibold text-slate-400 mb-1">Amount</label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                required
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                placeholder="0.00"
-                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-base font-bold text-white focus:outline-none focus:border-emerald-500"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-400 mb-1">Currency</label>
-              <select
-                value={currency}
-                onChange={(e) => setCurrency(e.target.value)}
-                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2.5 text-xs font-semibold text-slate-200 focus:outline-none focus:border-emerald-500"
-              >
-                <option value="NPR">NPR (Rs)</option>
-                <option value="USD">USD ($)</option>
-                <option value="EUR">EUR (€)</option>
-                <option value="GBP">GBP (£)</option>
-                <option value="AUD">AUD (A$)</option>
-                <option value="CAD">CAD (C$)</option>
-              </select>
-            </div>
-          </div>
+        {/* Type */}
+        <div className="grid grid-cols-4 p-1 rounded-2xl bg-slate-100 dark:bg-slate-900 text-xs font-bold" role="radiogroup" aria-label="Type">
+          {TYPES.map(t => (
+            <button
+              key={t.id}
+              type="button"
+              role="radio"
+              aria-checked={type === t.id}
+              onClick={() => chooseType(t.id)}
+              className={`h-9 rounded-xl transition-all ${
+                type === t.id ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
 
-          {/* Type Selector Tabs */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-400 mb-1">Transaction Type</label>
-            <div className="grid grid-cols-4 gap-1 p-1 bg-slate-900 rounded-xl border border-slate-800 text-xs font-semibold">
-              <button
-                type="button"
-                onClick={() => setType('expense')}
-                className={`py-1.5 rounded-lg transition-all ${
-                  type === 'expense' ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30' : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                Expense
-              </button>
-              <button
-                type="button"
-                onClick={() => setType('income')}
-                className={`py-1.5 rounded-lg transition-all ${
-                  type === 'income' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                Income
-              </button>
-              <button
-                type="button"
-                onClick={() => setType('refund')}
-                className={`py-1.5 rounded-lg transition-all ${
-                  type === 'refund' ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                Refund
-              </button>
-              <button
-                type="button"
-                onClick={() => setType('transfer')}
-                className={`py-1.5 rounded-lg transition-all ${
-                  type === 'transfer' ? 'bg-sky-500/20 text-sky-400 border border-sky-500/30' : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                Transfer
-              </button>
-            </div>
+        {/* Amount */}
+        <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#0F131C] border border-slate-200/60 dark:border-slate-800/80 text-center">
+          <div className="flex items-center justify-center gap-2">
+            <label htmlFor="tx-amount" className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Amount</label>
+            <select
+              value={currency}
+              onChange={(e) => setCurrency(e.target.value)}
+              aria-label="Currency"
+              className="h-8 text-xs font-bold rounded-lg bg-white dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 px-2 text-slate-700 dark:text-slate-300"
+            >
+              {['NPR', 'USD', 'EUR', 'GBP', 'AUD', 'CAD'].map(c => <option key={c} value={c}>{c}</option>)}
+            </select>
           </div>
-
-          {/* Merchant */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-400 mb-1">Merchant / Payee</label>
+          <div className="mt-1 flex items-center justify-center gap-2">
+            <span className="text-2xl font-extrabold text-slate-500 dark:text-slate-400">{symbol}</span>
             <input
-              type="text"
+              id="tx-amount"
+              autoFocus={!editingTx}
+              type="number"
+              inputMode="decimal"
+              step="0.01"
+              min="0"
               required
-              value={merchant}
-              onChange={handleMerchantChange}
-              placeholder="e.g. Trader Joe's, Netflix, Shell"
-              className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="0"
+              style={{ width: `${Math.min(10, Math.max(1, String(amount || '0').length)) + 0.6}ch` }}
+              className="text-left text-4xl font-extrabold tabular-nums bg-transparent text-slate-900 dark:text-white placeholder:text-slate-300 dark:placeholder:text-slate-600 focus:outline-none"
             />
           </div>
-
-          {/* Category & Date */}
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="block text-xs font-semibold text-slate-400 mb-1">Category</label>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500"
+          <div className="mt-2 flex justify-center gap-1.5">
+            {quick.map(q => (
+              <button
+                key={q}
+                type="button"
+                onClick={() => setAmount(String(q))}
+                className="px-2.5 h-8 rounded-lg bg-white dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 text-xs font-bold tabular-nums text-slate-600 dark:text-slate-300 hover:border-indigo-400"
               >
-                {CATEGORIES.map(cat => (
-                  <option key={cat} value={cat}>{cat}</option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-400 mb-1">Date</label>
-              <input
-                type="date"
-                required
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-emerald-500"
-              />
-            </div>
+                {symbol} {q.toLocaleString()}
+              </button>
+            ))}
           </div>
+        </div>
 
-          {/* Reference Number */}
+        {/* Merchant */}
+        <div>
+          <label htmlFor="tx-merchant" className={label}>{type === 'income' ? 'From' : 'Merchant / payee'}</label>
+          <input
+            id="tx-merchant"
+            type="text"
+            required
+            value={merchant}
+            onChange={handleMerchantChange}
+            placeholder="e.g. Bhatbhateni, Foodmandu, NTC"
+            className={field}
+          />
+        </div>
+
+        {/* Category tiles */}
+        <fieldset>
+          <legend className={label}>Category</legend>
+          <div className="grid grid-cols-4 gap-2">
+            {CATEGORIES.map(cat => {
+              const { icon: Icon, tone } = categoryStyle(cat);
+              const selected = category === cat;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => { categoryTouched.current = true; setCategory(cat); }}
+                  className={`p-2 rounded-2xl border flex flex-col items-center gap-1 transition-all ${
+                    selected
+                      ? 'border-indigo-600 dark:border-emerald-400 bg-indigo-500/10 dark:bg-emerald-500/10'
+                      : 'border-slate-200/70 dark:border-slate-800 bg-white dark:bg-slate-900/40 hover:border-slate-300 dark:hover:border-slate-700'
+                  }`}
+                >
+                  <span className={`w-8 h-8 rounded-xl grid place-items-center ${tone}`}>
+                    <Icon className="w-4 h-4" aria-hidden="true" />
+                  </span>
+                  <span className="text-[11px] min-[380px]:text-xs font-semibold text-slate-700 dark:text-slate-300 truncate w-full text-center">{SHORT[cat] || cat}</span>
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        {/* Date & reference */}
+        <div className="grid grid-cols-2 gap-2.5">
           <div>
-            <label className="block text-xs font-semibold text-slate-400 mb-1">
-              Reference / Auth # (Optional)
-            </label>
+            <label htmlFor="tx-date" className={label}><CalendarDays className="w-3.5 h-3.5" aria-hidden="true" />Date</label>
+            <input id="tx-date" type="date" required value={date} onChange={(e) => setDate(e.target.value)} className={field} />
+          </div>
+          <div>
+            <label htmlFor="tx-ref" className={label}><Hash className="w-3.5 h-3.5" aria-hidden="true" />Ref / Txn ID</label>
             <input
+              id="tx-ref"
               type="text"
               value={referenceNumber}
               onChange={(e) => setReferenceNumber(e.target.value)}
-              placeholder="e.g. TXN-10294 or Order ID"
-              className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500"
+              placeholder="Optional"
+              className={field}
             />
           </div>
+        </div>
 
-          {/* Notes */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-400 mb-1">Notes (Optional)</label>
-            <input
-              type="text"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Additional details..."
-              className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500"
-            />
-          </div>
+        {/* Notes */}
+        <div>
+          <label htmlFor="tx-notes" className={label}><StickyNote className="w-3.5 h-3.5" aria-hidden="true" />Note</label>
+          <input
+            id="tx-notes"
+            type="text"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Optional"
+            className={field}
+          />
+        </div>
 
-          {/* Submit */}
-          <div className="pt-2">
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-bold text-xs shadow-lg shadow-emerald-500/20 transition-all flex items-center justify-center gap-1.5 disabled:opacity-50"
-            >
-              <Check className="w-4 h-4" />
-              {loading ? 'Saving...' : editingTx ? 'Update Transaction' : 'Save Transaction'}
-            </button>
-          </div>
-        </form>
-      </div>
+        <button
+          type="submit"
+          disabled={loading}
+          className="w-full h-12 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-lg shadow-indigo-600/20 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+        >
+          <Check className="w-4 h-4" aria-hidden="true" />
+          {loading ? 'Saving…' : editingTx ? 'Save changes' : `Save ${typeLabel}`}
+        </button>
+
+        {editingTx && onDelete && (
+          <button
+            type="button"
+            disabled={loading}
+            onClick={async () => {
+              if (!confirm(`Delete ${editingTx.merchant} (${symbol} ${Number(editingTx.amount).toLocaleString()})? This can't be undone.`)) return;
+              setLoading(true);
+              try {
+                await onDelete(editingTx.id);
+                onClose();
+              } catch (err) {
+                alert(`Couldn't delete: ${err.message}`);
+              } finally {
+                setLoading(false);
+              }
+            }}
+            className="w-full h-11 rounded-2xl text-rose-700 dark:text-rose-300 hover:bg-rose-500/10 font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-50"
+          >
+            <Trash2 className="w-4 h-4" aria-hidden="true" />
+            Delete transaction
+          </button>
+        )}
+      </form>
     </div>
   );
 }
