@@ -25,6 +25,13 @@ export function ReviewPage({
 
   const reviewItems = transactions.filter(t => t.status === 'needs_review');
 
+  // The confirmed transaction a possible duplicate matches
+  const findOriginal = (tx) => transactions.find(t =>
+    t.id !== tx.id && t.status === 'confirmed' && t.date === tx.date &&
+    Math.abs(t.amount - tx.amount) < 0.01 && (t.currency || 'NPR') === (tx.currency || 'NPR') &&
+    (t.merchant || '').toLowerCase() === (tx.merchant || '').toLowerCase()
+  );
+
   const handleApprove = async (tx) => {
     setProcessingId(tx.id);
     try {
@@ -35,7 +42,7 @@ export function ReviewPage({
   };
 
   const handleReject = async (tx) => {
-    if (confirm(`Dismiss and remove this alert for ${tx.merchant} (${formatMoney(tx.amount, tx.currency)})?`)) {
+    if (confirm(`Delete this ${formatMoney(tx.amount, tx.currency)} entry for ${tx.merchant}?`)) {
       setProcessingId(tx.id);
       try {
         await onDeleteTx(tx.id);
@@ -50,15 +57,15 @@ export function ReviewPage({
       {/* Header */}
       <div>
         <div className="flex items-center gap-2">
-          <h1 className="text-xl font-extrabold text-white">Review Queue</h1>
+          <h1 className="text-xl font-extrabold text-white">Review</h1>
           {reviewItems.length > 0 && (
             <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
-              {reviewItems.length} Pending
+              {reviewItems.length} to check
             </span>
           )}
         </div>
         <p className="text-xs text-slate-400 mt-1">
-          Review uncertain bank alerts, ambiguous merchant names, and possible duplicates before adding them to reports.
+          Alerts Penny wasn't sure about. They don't count in reports until you keep them.
         </p>
       </div>
 
@@ -67,89 +74,79 @@ export function ReviewPage({
           <div className="w-14 h-14 mx-auto rounded-full bg-emerald-500/10 text-emerald-400 flex items-center justify-center mb-3">
             <ShieldCheck className="w-7 h-7" />
           </div>
-          <h3 className="text-base font-bold text-white">Review Queue is Clear!</h3>
+          <h3 className="text-base font-bold text-white">All caught up</h3>
           <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
-            Everything has been checked. Any SMS alerts Penny is unsure about will appear here.
+            Any alert Penny isn't sure about, like a possible duplicate, will show up here.
           </p>
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-3">
           {reviewItems.map((tx) => {
             const isProcessing = processingId === tx.id;
+            const match = tx.isPossibleDuplicate ? findOriginal(tx) : null;
+            const sign = tx.type === 'income' || tx.type === 'refund' ? '+' : tx.type === 'transfer' ? '' : '-';
             return (
-              <div
-                key={tx.id}
-                className="glass-card rounded-2xl p-4 sm:p-5 border-amber-500/30 space-y-3 relative overflow-hidden"
-              >
-                {/* Flag Notice */}
-                <div className="flex items-center gap-2 text-xs font-semibold text-amber-400">
-                  <AlertTriangle className="w-4 h-4 shrink-0" />
-                  <span>
-                    {tx.isPossibleDuplicate
-                      ? 'Flagged: Possible duplicate transaction detected'
-                      : 'Flagged: Ambiguous merchant or alert details require verification'}
-                  </span>
+              <div key={tx.id} className="glass-card rounded-2xl border-amber-500/30 overflow-hidden">
+                {/* Why it's here */}
+                <div className="flex items-center gap-2 px-4 py-2.5 bg-amber-500/10 text-amber-200 text-sm font-semibold">
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-amber-400" aria-hidden="true" />
+                  {tx.isPossibleDuplicate ? 'Possible duplicate' : 'Please check the details'}
                 </div>
 
-                {/* Main Card Content */}
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pt-1">
-                  <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-base font-bold text-white">{tx.merchant}</span>
-                      <CategoryBadge category={tx.category} size="xs" />
-                      <span className="text-xs text-slate-400">{formatDate(tx.date)}</span>
+                <div className="p-4 space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-base font-bold text-white truncate">{tx.merchant}</p>
+                      <p className="text-xs text-slate-400 mt-0.5">
+                        {formatDate(tx.date)} · {tx.category || 'General'} · <span className="capitalize">{tx.type}</span>
+                      </p>
                     </div>
-
-                    {tx.rawSubject && (
-                      <p className="text-xs text-slate-400 mt-1 flex items-center gap-1.5 font-mono">
-                        <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        <span className="truncate max-w-md">{tx.rawSubject}</span>
-                      </p>
-                    )}
-
-                    {tx.notes && (
-                      <p className="text-xs text-slate-400 mt-1 italic">
-                        {tx.notes}
-                      </p>
-                    )}
+                    <p className="text-lg font-extrabold text-white tabular-nums whitespace-nowrap">
+                      {sign}{formatMoney(tx.amount, tx.currency)}
+                    </p>
                   </div>
 
-                  <div className="text-right">
-                    <div className="text-lg font-extrabold text-white">
-                      {formatMoney(tx.amount, tx.currency)}
-                    </div>
-                    <span className="text-xs uppercase font-bold text-slate-400 tracking-wider">
-                      Type: {tx.type}
-                    </span>
-                  </div>
-                </div>
+                  {match && (
+                    <p className="text-xs text-slate-300 bg-slate-900/70 rounded-lg px-3 py-2">
+                      Same date, amount and merchant as <strong className="text-white">{match.merchant}</strong>, {formatMoney(match.amount, match.currency)} on {formatDate(match.date)}, already in Activity.
+                    </p>
+                  )}
 
-                {/* Actions */}
-                <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
-                  <button
-                    onClick={() => handleReject(tx)}
-                    disabled={isProcessing}
-                    className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 text-xs font-semibold transition-colors disabled:opacity-50"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    Dismiss
-                  </button>
-                  <button
-                    onClick={() => onEditTx(tx)}
-                    disabled={isProcessing}
-                    className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors disabled:opacity-50"
-                  >
-                    <Edit2 className="w-3.5 h-3.5" />
-                    Edit Details
-                  </button>
-                  <button
-                    onClick={() => handleApprove(tx)}
-                    disabled={isProcessing}
-                    className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-bold shadow-md shadow-black/20 transition-all disabled:opacity-50"
-                  >
-                    <Check className="w-3.5 h-3.5" />
-                    {isProcessing ? 'Confirming...' : 'Approve & Confirm'}
-                  </button>
+                  {tx.rawSubject && (
+                    <p className="text-xs text-slate-400 bg-slate-900/70 rounded-lg px-3 py-2 break-words leading-relaxed">
+                      “{tx.rawSubject}”
+                    </p>
+                  )}
+
+                  <div className="grid grid-cols-3 gap-2 pt-1">
+                    <button
+                      onClick={() => handleReject(tx)}
+                      disabled={isProcessing}
+                      className="h-11 rounded-xl bg-slate-800 hover:bg-rose-500/20 text-rose-300 text-sm font-semibold flex items-center justify-center gap-1.5 disabled:opacity-50"
+                    >
+                      <Trash2 className="w-4 h-4" aria-hidden="true" />
+                      Delete
+                    </button>
+                    <button
+                      onClick={() => onEditTx(tx)}
+                      disabled={isProcessing}
+                      className="h-11 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-sm font-semibold flex items-center justify-center gap-1.5 disabled:opacity-50"
+                    >
+                      <Edit2 className="w-4 h-4" aria-hidden="true" />
+                      Edit
+                    </button>
+                    <button
+                      onClick={() => handleApprove(tx)}
+                      disabled={isProcessing}
+                      className="h-11 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-sm font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
+                    >
+                      <Check className="w-4 h-4" aria-hidden="true" />
+                      {isProcessing ? 'Saving…' : 'Keep'}
+                    </button>
+                  </div>
+                  {tx.isPossibleDuplicate && (
+                    <p className="text-xs text-slate-400">Keep it if you really paid twice; delete it if it's the same payment.</p>
+                  )}
                 </div>
               </div>
             );

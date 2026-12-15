@@ -181,7 +181,7 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
               Checks every message in your inbox and keeps only alerts from the sources above. Already-imported ones are skipped.
             </p>
           </div>
-        ) : (
+        ) : user?.isLocal ? null : (
           <div className="my-4 p-3.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-300 space-y-1">
             <div className="flex items-center gap-2 font-semibold text-sky-400">
               <Smartphone className="w-4 h-4" />
@@ -207,7 +207,7 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
               </span>
             </div>
             <p className="text-xs text-slate-400">
-              {result.scanned} messages checked · {result.fromYourSources} from your sources
+              {result.scanned.toLocaleString()} message{result.scanned === 1 ? '' : 's'} checked · {result.fromYourSources.toLocaleString()} from your sources
               {result.alreadyImported ? ` · ${result.alreadyImported} already imported` : ''}
               {result.ignored ? ` · ${result.ignored} skipped (OTPs, balances, failed or promo)` : ''}
             </p>

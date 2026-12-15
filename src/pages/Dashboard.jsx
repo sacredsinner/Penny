@@ -15,7 +15,8 @@ import {
   RefreshCw,
   Target,
   AlertTriangle,
-  CheckCircle2
+  CheckCircle2,
+  MessageSquare
 } from 'lucide-react';
 
 export function Dashboard({
@@ -41,10 +42,45 @@ export function Dashboard({
   };
 
   // Transactions for active currency
-  const currencyTxs = transactions.filter(t => (t.currency || 'USD') === activeCurrency);
+  const currencyTxs = transactions.filter(t => (t.currency || 'NPR') === activeCurrency);
   const confirmedTxs = currencyTxs.filter(t => t.status === 'confirmed');
   const reviewTxs = currencyTxs.filter(t => t.status === 'needs_review');
   const recentTxs = confirmedTxs.slice(0, 7);
+
+  // First run: nothing imported yet, so lead with the one thing to do
+  if (transactions.length === 0 && !loading) {
+    return (
+      <div className="space-y-4 pb-20">
+        <div className="glass-card rounded-2xl p-6">
+          <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 text-emerald-400 grid place-items-center mb-4">
+            <MessageSquare className="w-6 h-6" aria-hidden="true" />
+          </div>
+          <h1 className="text-xl font-extrabold text-white">Let's find your spending</h1>
+          <p className="text-sm text-slate-300 mt-2 leading-relaxed">
+            Penny reads your MBL, eSewa and Khalti alerts and turns them into a spending history. It takes a few seconds.
+          </p>
+          <ol className="mt-4 space-y-2 text-sm text-slate-300">
+            <li className="flex gap-3"><span className="w-6 h-6 rounded-full bg-slate-800 grid place-items-center text-xs font-bold shrink-0">1</span>Tap Scan and allow SMS access</li>
+            <li className="flex gap-3"><span className="w-6 h-6 rounded-full bg-slate-800 grid place-items-center text-xs font-bold shrink-0">2</span>Check anything Penny flags in Review</li>
+            <li className="flex gap-3"><span className="w-6 h-6 rounded-full bg-slate-800 grid place-items-center text-xs font-bold shrink-0">3</span>See where your money goes in Reports</li>
+          </ol>
+          <button
+            onClick={onOpenSmsModal}
+            className="mt-6 w-full h-12 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-base font-bold flex items-center justify-center gap-2"
+          >
+            <MessageSquare className="w-5 h-5" aria-hidden="true" />
+            Scan my SMS
+          </button>
+          <button
+            onClick={onOpenAddModal}
+            className="mt-2 w-full h-11 rounded-xl text-slate-200 hover:bg-slate-800 text-sm font-semibold"
+          >
+            Add a transaction yourself
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 pb-20">
@@ -111,14 +147,21 @@ export function Dashboard({
               <Target className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-xl sm:text-2xl font-extrabold text-indigo-400 tracking-tight">
-            {goal?.remainingDiscretionaryBudget !== undefined
-              ? formatMoney(goal.remainingDiscretionaryBudget, activeCurrency)
-              : '—'}
-          </div>
-          <span className="text-xs text-slate-400 mt-1 block truncate">
-            {goal?.isUnaffordable ? '⚠️ Goal exceeds income' : `${goal?.monthsRemaining || 0} mos remaining`}
-          </span>
+          {goal?.monthlyIncome > 0 ? (
+            <>
+              <div className="text-xl sm:text-2xl font-extrabold text-indigo-400 tracking-tight">
+                {formatMoney(goal.remainingDiscretionaryBudget || 0, activeCurrency)}
+              </div>
+              <span className="text-xs text-slate-400 mt-1 block truncate">
+                {goal.isUnaffordable ? '⚠️ Goal exceeds income' : `${goal.monthsRemaining || 0} month${goal.monthsRemaining === 1 ? '' : 's'} left`}
+              </span>
+            </>
+          ) : (
+            <>
+              <div className="text-base font-bold text-indigo-300 mt-1">Set a budget</div>
+              <span className="text-xs text-slate-400 mt-1 block">Add your income in Goals →</span>
+            </>
+          )}
         </div>
       </div>
 
@@ -150,10 +193,10 @@ export function Dashboard({
             </div>
             <div>
               <span className="text-xs font-bold text-amber-200">
-                {reviewTxs.length} Transaction{reviewTxs.length > 1 ? 's' : ''} Need Review
+                {reviewTxs.length} transaction{reviewTxs.length > 1 ? 's' : ''} to check
               </span>
               <p className="text-xs text-amber-300/80 mt-0.5">
-                Uncertain merchant alerts or potential duplicates require your confirmation.
+                Possible duplicates or unclear alerts. They're left out of reports until you check them.
               </p>
             </div>
           </div>
@@ -161,7 +204,7 @@ export function Dashboard({
             onClick={onOpenReviewTab}
             className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shrink-0 transition-colors"
           >
-            Review Now
+            Review
           </button>
         </div>
       )}
