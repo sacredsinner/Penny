@@ -22,7 +22,7 @@ const AMOUNT = {
 export function TxRow({ tx, onEdit, onDelete, showSource = false, showDate = true }) {
   const amt = AMOUNT[tx.type] || AMOUNT.expense;
   const { icon: Icon, tone } = categoryStyle(tx.type === 'transfer' ? 'Transfers & Repayments' : tx.category);
-  const sourceLabel = tx.source === 'sms' ? (SOURCE_LABELS[tx.smsSource] || 'SMS') : null;
+  const sourceLabel = tx.source === 'sms' ? (SOURCE_LABELS[tx.smsSource] || tx.smsSender || 'SMS') : null;
 
   // Date first so it never gets cut off; drop the year for this year's entries
   const shortDate = (() => {

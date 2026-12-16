@@ -4,21 +4,7 @@ import { todayLocalIso } from '../utils/formatters';
 import { CURRENCY_SYMBOLS } from '../utils/currency';
 import { categoryStyle } from '../utils/categoryStyle';
 import { suggestCategory } from '../../netlify/functions/utils/smsParser.js';
-
-const CATEGORIES = [
-  'Groceries',
-  'Dining & Food',
-  'Shopping',
-  'Transport & Fuel',
-  'Utilities & Bills',
-  'Health & Fitness',
-  'Subscriptions & Software',
-  'Travel',
-  'Fees & Banking',
-  'Income & Salary',
-  'Transfers & Repayments',
-  'General'
-];
+import { CATEGORIES } from '../../netlify/functions/utils/categories.js';
 
 // Short labels for the category tiles
 const SHORT = {
@@ -28,6 +14,9 @@ const SHORT = {
   'Health & Fitness': 'Health',
   'Subscriptions & Software': 'Subs',
   'Fees & Banking': 'Fees',
+  'Mobile & Internet': 'Mobile',
+  'Rent & Housing': 'Rent',
+  'Cash & ATM': 'Cash',
   'Income & Salary': 'Income',
   'Transfers & Repayments': 'Transfers'
 };

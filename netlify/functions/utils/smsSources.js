@@ -56,7 +56,26 @@ export function normaliseSmsConfig(cfg = {}) {
     enabledSources: enabled,
     customSenders: custom,
     autoImport: cfg.autoImport === undefined ? base.autoImport : Boolean(cfg.autoImport),
-    lastSync: cfg.lastSync || null
+    lastSync: cfg.lastSync || null,
+    identity: normaliseIdentity(cfg.identity)
+  };
+}
+
+const keepList = (value, pattern, max) => (Array.isArray(value)
+  ? [...new Set(value.map(v => String(v).trim().toLowerCase()).filter(v => pattern.test(v)))].slice(-max)
+  : []);
+
+/**
+ * What the SMS reader has learned about the user from their own alerts: first
+ * name, phone numbers and the last digits of their accounts. It tells money
+ * moved between their own accounts and wallets (a transfer) from payments.
+ */
+export function normaliseIdentity(identity) {
+  const id = identity && typeof identity === 'object' ? identity : {};
+  return {
+    names: keepList(id.names, /^[a-z]{3,20}$/, 5),
+    phones: keepList(id.phones, /^9\d{9}$/, 5),
+    accounts: keepList(id.accounts, /^\d{3,4}$/, 12)
   };
 }
 
@@ -80,6 +99,41 @@ export function matchSmsSource(sender, config) {
 
 export function sourceLabel(id) {
   return SMS_SOURCES.find(s => s.id === id)?.shortLabel || 'SMS';
+}
+
+// Readable names for sender IDs people add themselves
+const SENDER_NAMES = [
+  [/gbime|gibl|global\s*ime/i, 'Global IME'],
+  [/nabil/i, 'Nabil Bank'],
+  [/^1415$|^ntc|nepal\s*telecom/i, 'NTC'],
+  [/ncell/i, 'Ncell'],
+  [/ssf/i, 'SSF'],
+  [/vianet/i, 'Vianet'],
+  [/wlink|worldlink/i, 'Worldlink'],
+  [/kukl/i, 'KUKL'],
+  [/fonepay|fonepoints/i, 'Fonepay'],
+  [/nmb/i, 'NMB Bank'],
+  [/nic\s*asia|^nica/i, 'NIC Asia'],
+  [/siddhartha/i, 'Siddhartha Bank'],
+  [/prabhu/i, 'Prabhu Bank'],
+  [/laxmi|sunrise/i, 'Laxmi Sunrise'],
+  [/kumari/i, 'Kumari Bank'],
+  [/everest/i, 'Everest Bank'],
+  [/himalayan/i, 'Himalayan Bank'],
+  [/citizens/i, 'Citizens Bank'],
+  [/sanima/i, 'Sanima Bank']
+];
+
+/** Name to show for a sender: the source's own label, or a tidy version of the sender ID. */
+export function senderLabel(sender, sourceId) {
+  if (sourceId && sourceId !== 'CUSTOM') return sourceLabel(sourceId);
+  const s = String(sender || '').trim();
+  for (const [pattern, name] of SENDER_NAMES) {
+    if (pattern.test(s)) return name;
+  }
+  const cleaned = s.replace(/[_\-\s]*(?:alerts?|info|sms|notify|notice)$/i, '').replace(/[_-]+/g, ' ').trim();
+  if (!cleaned || /^\+?\d+$/.test(cleaned)) return 'SMS';
+  return cleaned.slice(0, 30);
 }
 
 /** Short stable hash (FNV-1a, base36). */

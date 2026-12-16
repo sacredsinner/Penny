@@ -17,7 +17,8 @@ import {
   CircleDollarSign,
   Smartphone,
   Home,
-  GraduationCap
+  GraduationCap,
+  Banknote
 } from 'lucide-react';
 
 const STYLES = {
@@ -34,6 +35,7 @@ const STYLES = {
   'Travel': { icon: Plane, tone: 'bg-cyan-500/10 text-cyan-600 dark:bg-cyan-500/20 dark:text-cyan-300', color: '#06B6D4' },
   'Income & Salary': { icon: Landmark, tone: 'bg-emerald-500/10 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-300', color: '#10B981' },
   'Transfers & Repayments': { icon: ArrowLeftRight, tone: 'bg-sky-500/10 text-sky-600 dark:bg-sky-500/20 dark:text-sky-300', color: '#3B82F6' },
+  'Cash & ATM': { icon: Banknote, tone: 'bg-teal-500/10 text-teal-700 dark:bg-teal-500/20 dark:text-teal-300', color: '#14B8A6' },
   'Fees & Banking': { icon: Receipt, tone: 'bg-slate-500/10 text-slate-600 dark:bg-slate-500/20 dark:text-slate-300', color: '#64748B' },
   'General': { icon: CircleDollarSign, tone: 'bg-slate-500/10 text-slate-600 dark:bg-slate-500/20 dark:text-slate-300', color: '#94A3B8' }
 };

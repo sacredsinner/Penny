@@ -12,6 +12,10 @@ const CATEGORY_STYLES = {
   'Income & Salary': 'bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/20',
   'Transfers & Repayments': 'bg-sky-500/10 text-sky-700 dark:text-sky-400 border-sky-500/20',
   'Fees & Banking': 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20',
+  'Mobile & Internet': 'bg-violet-500/10 text-violet-700 dark:text-violet-300 border-violet-500/20',
+  'Rent & Housing': 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/20',
+  'Education': 'bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border-cyan-500/20',
+  'Cash & ATM': 'bg-teal-500/10 text-teal-700 dark:text-teal-300 border-teal-500/20',
   'General': 'bg-slate-500/10 text-slate-500 dark:text-slate-400 border-slate-500/20'
 };
 

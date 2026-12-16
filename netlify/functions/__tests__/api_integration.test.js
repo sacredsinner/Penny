@@ -54,7 +54,7 @@ test('End-to-end: register, SMS demo import, duplicates, review, goals and repor
   assert.equal(loads.length, 2, 'bank debit and wallet credit for the same eSewa load are both transfers');
 
   const topup = txs.find(t => t.merchant === 'NTC Topup');
-  assert.equal(topup.category, 'Utilities & Bills');
+  assert.equal(topup.category, 'Mobile & Internet');
   assert.equal(topup.smsSource, 'ESEWA');
 
   // 5. Importing the same messages again adds nothing

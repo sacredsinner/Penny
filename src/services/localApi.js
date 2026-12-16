@@ -88,8 +88,11 @@ export const localApi = {
       await updateUser(user.id, { smsConfig: next });
       return { success: true, smsConfig: next };
     },
-    sync: async (messages = []) => {
-      const result = await importSms(await localUser(), Array.isArray(messages) ? messages : []);
+    sync: async (messages = [], options = {}) => {
+      const result = await importSms(await localUser(), Array.isArray(messages) ? messages : [], {
+        collectSkipped: true,
+        reread: Boolean(options.reread)
+      });
       return {
         success: true,
         ...result,

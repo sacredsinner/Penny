@@ -10,11 +10,41 @@ import {
   Smartphone,
   RefreshCw,
   Send,
-  AlertTriangle
+  AlertTriangle,
+  ChevronDown,
+  Copy
 } from 'lucide-react';
 
 // Sender name used for pasted messages of each source
 const PASTE_SENDERS = { MBL: 'MBL_ALERT', ESEWA: 'eSewa', KHALTI: 'KHALTI' };
+
+const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
+
+function shortDate(iso) {
+  const [y, m, d] = String(iso || '').split('-').map(Number);
+  if (!y || !m || !d) return '';
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function resultHeadline(r) {
+  if (r.reread) return `Re-read ${plural(r.fromYourSources, 'alert')}`;
+  return r.imported > 0 ? `Imported ${plural(r.imported, 'new transaction')}` : 'No new transactions found';
+}
+
+function resultDetail(r) {
+  const parts = [`${plural(r.scanned, 'message')} checked`, `${r.fromYourSources.toLocaleString()} from your sources`];
+  if (r.reread) {
+    parts.push(`${r.changed.toLocaleString()} corrected`);
+    if (r.updated - r.changed) parts.push(`${(r.updated - r.changed).toLocaleString()} already right`);
+    if (r.imported) parts.push(`${r.imported.toLocaleString()} new`);
+    if (r.removed) parts.push(`${r.removed.toLocaleString()} removed`);
+    if (r.alreadyImported) parts.push(`${r.alreadyImported.toLocaleString()} kept as they were`);
+  } else if (r.alreadyImported) {
+    parts.push(`${r.alreadyImported.toLocaleString()} already imported`);
+  }
+  if (r.ignored) parts.push(`${r.ignored.toLocaleString()} skipped`);
+  return parts.join(' · ');
+}
 
 export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }) {
   const { user, refreshUser } = useAuth();
@@ -27,6 +57,8 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
   const [pasteSource, setPasteSource] = useState(enabled[0] || customSenders[0] || '');
   const [result, setResult] = useState(null);
   const [progress, setProgress] = useState(null);
+  const [showSkipped, setShowSkipped] = useState(false);
+  const [copied, setCopied] = useState(null);
   const dialogRef = useRef(null);
 
   // Escape closes the sheet; focus moves into it for screen readers
@@ -44,11 +76,27 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
 
   const finish = async (res) => {
     setResult(res);
+    setShowSkipped(false);
     await refreshUser();
     if (onSyncComplete) onSyncComplete();
   };
 
-  const handleScanDeviceSms = async () => {
+  const copySkipped = async (item, index) => {
+    try {
+      await navigator.clipboard.writeText(`${item.sender}: ${item.body}`);
+      setCopied(index);
+      setTimeout(() => setCopied(c => (c === index ? null : c)), 1500);
+    } catch {
+      alert('Could not copy. Press and hold the text to select it instead.');
+    }
+  };
+
+  const handleScanDeviceSms = async ({ reread = false } = {}) => {
+    if (reread && !confirm(
+      'Read your imported alerts again with Penny\'s latest rules?\n\n' +
+      'This fixes amounts, names, types and categories on alerts imported earlier. ' +
+      'Transactions you edited or approved stay as they are.'
+    )) return;
     setResult(null);
 
     // Explain first, before Android shows its permission prompt
@@ -70,7 +118,7 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
 
     setLoading(true);
     try {
-      await finish(await smsService.scanAndImport(smsConfig, { onProgress: setProgress }));
+      await finish(await smsService.scanAndImport(smsConfig, { onProgress: setProgress, reread }));
     } catch (err) {
       if (err?.code === 'PERMISSION_DENIED_PERMANENTLY') {
         if (confirm('SMS permission is turned off for Penny. Open Penny\'s settings to allow it?')) {
@@ -175,7 +223,7 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
         {smsService.isAvailable() ? (
           <div className="my-4">
             <button
-              onClick={handleScanDeviceSms}
+              onClick={() => handleScanDeviceSms()}
               disabled={loading || nothingEnabled}
               className="w-full h-12 rounded-2xl bg-gradient-to-r from-indigo-600 via-indigo-600 to-sky-500 hover:from-indigo-500 hover:to-sky-400 text-white font-bold text-sm shadow-lg shadow-indigo-600/20 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
             >
@@ -190,6 +238,18 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
             </button>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-2">
               Checks every message in your inbox and keeps only alerts from the sources above. Already-imported ones are skipped.
+            </p>
+            <button
+              type="button"
+              onClick={() => handleScanDeviceSms({ reread: true })}
+              disabled={loading || nothingEnabled}
+              className="mt-3 w-full h-11 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-50 transition-colors"
+            >
+              <RefreshCw className="w-4 h-4" aria-hidden="true" />
+              Re-read imported alerts
+            </button>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-2">
+              Reads alerts you imported before with the latest rules. Anything you edited or approved stays as it is.
             </p>
           </div>
         ) : user?.isLocal ? null : (
@@ -208,20 +268,59 @@ export function SmsSyncModal({ isOpen, onClose, onSyncComplete, onOpenSettings }
 
         {/* Result */}
         {result && (
-          <div className="mb-4 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-emerald-500/30 text-xs space-y-1">
+          <div role="status" className="mb-4 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-emerald-500/30 text-xs space-y-1">
             <div className="flex items-center gap-2 font-bold text-emerald-700 dark:text-emerald-400">
-              <Check className="w-4 h-4" />
-              <span>
-                {result.imported > 0
-                  ? `Imported ${result.imported} new transaction${result.imported === 1 ? '' : 's'}`
-                  : 'No new transactions found'}
-              </span>
+              <Check className="w-4 h-4" aria-hidden="true" />
+              <span>{resultHeadline(result)}</span>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              {result.scanned.toLocaleString()} message{result.scanned === 1 ? '' : 's'} checked · {result.fromYourSources.toLocaleString()} from your sources
-              {result.alreadyImported ? ` · ${result.alreadyImported} already imported` : ''}
-              {result.ignored ? ` · ${result.ignored} skipped (OTPs, balances, failed or promo)` : ''}
-            </p>
+            <p className="text-xs text-slate-600 dark:text-slate-400">{resultDetail(result)}</p>
+            {result.reread && result.removed > 0 && (
+              <p className="text-xs text-slate-600 dark:text-slate-400">
+                Removed ones weren't separate money movements: bill reminders, packs bought from phone balance, or the second message about the same transfer between your own accounts.
+              </p>
+            )}
+            {result.skipped?.length > 0 && (
+              <div className="pt-2 mt-2 border-t border-slate-200/80 dark:border-slate-800">
+                <button
+                  type="button"
+                  aria-expanded={showSkipped}
+                  onClick={() => setShowSkipped(v => !v)}
+                  className="h-9 -my-1 inline-flex items-center gap-1 text-xs font-bold text-indigo-700 dark:text-indigo-300 hover:text-indigo-800 dark:hover:text-indigo-200"
+                >
+                  {showSkipped ? 'Hide' : 'See'} skipped alerts ({result.skipped.length.toLocaleString()})
+                  <ChevronDown className={`w-4 h-4 transition-transform ${showSkipped ? 'rotate-180' : ''}`} aria-hidden="true" />
+                </button>
+                {showSkipped && (
+                  <>
+                    <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+                      Messages from your senders that Penny didn't count, and why. If a real payment is here, copy it and share it so Penny can learn the format.
+                    </p>
+                    <ul className="mt-2 space-y-2 max-h-80 overflow-y-auto no-scrollbar">
+                      {result.skipped.map((item, i) => (
+                        <li key={i} className="p-2.5 rounded-lg bg-white dark:bg-[#151A24] border border-slate-200/80 dark:border-slate-800">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-bold text-slate-800 dark:text-slate-100">{item.label}</p>
+                              <p className="text-slate-600 dark:text-slate-400 truncate">{item.sender}{item.date ? ` · ${shortDate(item.date)}` : ''}</p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => copySkipped(item, i)}
+                              aria-label={copied === i ? 'Copied' : 'Copy this message'}
+                              className="shrink-0 h-9 px-2.5 -my-1 -mr-1 rounded-lg inline-flex items-center gap-1 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                            >
+                              {copied === i ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : <Copy className="w-3.5 h-3.5" aria-hidden="true" />}
+                              {copied === i ? 'Copied' : 'Copy'}
+                            </button>
+                          </div>
+                          <p className="mt-1 text-slate-700 dark:text-slate-300 line-clamp-3 break-words">{item.body}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </div>
+            )}
             {result.otherMoneySenders?.length > 0 && (
               <div className="pt-2 mt-2 border-t border-slate-200/80 dark:border-slate-800 space-y-2">
                 <p className="text-xs text-slate-600 dark:text-slate-300">

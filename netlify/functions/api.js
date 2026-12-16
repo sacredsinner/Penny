@@ -262,7 +262,7 @@ export async function handler(event, context) {
     // POST /api/sms/sync  { messages: [{ id, sender, body, date, localDate }] }
     if (method === 'POST' && path === '/api/sms/sync') {
       const messages = Array.isArray(body.messages) ? body.messages : [];
-      const result = await importSms(user, messages);
+      const result = await importSms(user, messages, { collectSkipped: true, reread: body.reread === true });
       return jsonResponse(200, {
         success: true,
         ...result,

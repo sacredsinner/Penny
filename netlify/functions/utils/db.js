@@ -149,6 +149,7 @@ function buildTransaction(userId, txData, defaults = {}) {
     referenceNumber: txData.referenceNumber || null,
     messageId: txData.messageId || null,
     smsSource: txData.smsSource || null, // 'MBL' | 'ESEWA' | 'KHALTI' | 'CUSTOM'
+    smsSender: txData.smsSender ? String(txData.smsSender).slice(0, 40) : null, // readable sender, e.g. 'Global IME'
     source: txData.source || defaults.source || 'manual', // 'sms' | 'manual' | 'demo'
     isPossibleDuplicate: Boolean(txData.isPossibleDuplicate),
     notes: txData.notes || '',
@@ -248,6 +249,22 @@ export async function deleteUserTransactions(userId, options = {}) {
   const toDelete = options.sourceOnly ? txs.filter(t => t.source === options.sourceOnly) : txs;
   await db.removeTxs(userId, toDelete.map(t => t.id));
   return toDelete.length;
+}
+
+/**
+ * Removes earlier SMS imports of these messages that the user has not changed
+ * (edited or approved), so a re-read can import them again with the latest
+ * reading rules. Returns the transactions removed.
+ */
+export async function removeUneditedSmsImports(userId, messageIds) {
+  const wanted = new Set((messageIds || []).filter(Boolean));
+  if (wanted.size === 0) return [];
+  const db = await getBackend();
+  const txs = await db.listTxs(userId);
+  const unchanged = (t) => !t.updatedAt || !t.createdAt || t.updatedAt === t.createdAt;
+  const toRemove = txs.filter(t => t.source === 'sms' && t.messageId && wanted.has(t.messageId) && unchanged(t));
+  if (toRemove.length) await db.removeTxs(userId, toRemove.map(t => t.id));
+  return toRemove;
 }
 
 export async function batchCreateTransactions(userId, txsList) {

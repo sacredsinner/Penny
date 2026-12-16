@@ -5,22 +5,9 @@ import { parseLocalDate, todayLocalIso } from '../utils/formatters';
 import { exportTransactionsToCsv } from '../utils/exportCsv';
 import { TxRow } from '../components/TxRow';
 import { Search, Download, Plus, X, SearchX } from 'lucide-react';
+import { CATEGORIES } from '../../netlify/functions/utils/categories.js';
 
-const CATEGORIES = [
-  'All categories',
-  'Groceries',
-  'Dining & Food',
-  'Utilities & Bills',
-  'Subscriptions & Software',
-  'Transport & Fuel',
-  'Shopping',
-  'Health & Fitness',
-  'Travel',
-  'Income & Salary',
-  'Transfers & Repayments',
-  'Fees & Banking',
-  'General'
-];
+const CATEGORY_FILTERS = ['All categories', ...CATEGORIES];
 
 // Filter chips: type, or the review queue
 const CHIPS = [
@@ -168,7 +155,7 @@ export function TransactionsPage({ transactions, onOpenAddModal, onEditTx, onDel
 
       <div className="flex gap-2">
         <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} aria-label="Category" className={`${pill} flex-1 min-w-0`}>
-          {CATEGORIES.map(cat => <option key={cat} value={cat}>{cat}</option>)}
+          {CATEGORY_FILTERS.map(cat => <option key={cat} value={cat}>{cat}</option>)}
         </select>
         <select value={currencyFilter} onChange={(e) => setCurrencyFilter(e.target.value)} aria-label="Currency" className={pill}>
           {['NPR', 'USD', 'EUR', 'GBP', 'AUD', 'CAD'].map(c => <option key={c} value={c}>{c}</option>)}

@@ -2,9 +2,9 @@
  * SMS import shared by the server (api.js) and the phone-only Android app.
  * No Node-only code here: it runs in the app's WebView too.
  */
-import { batchCreateTransactions, updateUser } from './db.js';
-import { parseSmsToTransaction } from './smsParser.js';
-import { normaliseSmsConfig, matchSmsSource, matchSmsSourceWithBody } from './smsSources.js';
+import { batchCreateTransactions, removeUneditedSmsImports, updateUser } from './db.js';
+import { readSms, learnIdentity, SKIP_REASONS } from './smsParser.js';
+import { normaliseSmsConfig, normaliseIdentity, matchSmsSource, matchSmsSourceWithBody } from './smsSources.js';
 
 // Sample SMS alerts for Demo Mode (imported with source "demo" and clearly labelled)
 export const SAMPLE_SMS = [
@@ -32,43 +32,98 @@ export function demoMessages(now = Date.now()) {
   });
 }
 
+const MAX_SKIPPED = 200;
+
 /**
  * Parses SMS messages, keeping only those from the user's enabled sources,
  * and saves new transactions. Returns counts for the UI.
+ *
+ * Options:
+ * - collectSkipped: also return the alerts from the user's senders that were
+ *   not imported, with the reason, so the user can check nothing was missed
+ * - reread: replace earlier imports of these same messages (unless the user
+ *   changed them) with a fresh reading
  */
-export async function importSms(user, messages, { source = 'sms', matchBody = false } = {}) {
+export async function importSms(user, messages, { source = 'sms', matchBody = false, collectSkipped = false, reread = false } = {}) {
   const config = normaliseSmsConfig(user.smsConfig);
-  const parsed = [];
-  let skippedSender = 0;
-  let ignored = 0;
+  const batch = (Array.isArray(messages) ? messages : []).slice(0, 1000);
 
-  for (const sms of messages.slice(0, 1000)) {
+  const matched = [];
+  let skippedSender = 0;
+  for (const sms of batch) {
     const smsSource = matchBody
       ? matchSmsSourceWithBody(sms.sender, sms.body, config)
       : matchSmsSource(sms.sender, config);
     if (!smsSource) { skippedSender++; continue; }
-    const tx = parseSmsToTransaction({
+    matched.push({ sms, smsSource });
+  }
+
+  // The user's own name, phone numbers and account endings, learned from their
+  // alerts: money between their own accounts and wallets is a transfer.
+  const identity = normaliseIdentity(learnIdentity(matched.map(m => m.sms.body), config.identity));
+
+  const parsed = [];
+  const skipped = [];
+  let ignored = 0;
+  for (const { sms, smsSource } of matched) {
+    const body = String(sms.body || '').slice(0, 2000);
+    const { tx, skip } = readSms({
       id: sms.id,
       sender: String(sms.sender || '').slice(0, 60),
-      body: String(sms.body || '').slice(0, 2000),
+      body,
       date: sms.date,
       localDate: sms.localDate
-    }, { source: smsSource });
-    if (!tx) { ignored++; continue; }
+    }, { source: smsSource, identity });
+    if (!tx) {
+      ignored++;
+      if (collectSkipped && skipped.length < MAX_SKIPPED) {
+        skipped.push({
+          sender: String(sms.sender || '').slice(0, 40),
+          date: sms.localDate || null,
+          body: body.replace(/\s+/g, ' ').trim().slice(0, 320),
+          reason: skip,
+          label: SKIP_REASONS[skip] || 'Not a transaction'
+        });
+      }
+      continue;
+    }
     tx.source = source;
     parsed.push(tx);
   }
 
-  const imported = await batchCreateTransactions(user.id, parsed);
-  await updateUser(user.id, { smsConfig: { ...config, lastSync: new Date().toISOString() } });
+  // Re-reading: earlier imports of these messages make way for the new reading
+  let removed = [];
+  if (reread && source === 'sms') {
+    removed = await removeUneditedSmsImports(user.id, matched.map(m => (m.sms.id ? `sms_${m.sms.id}` : null)));
+  }
 
-  return {
+  const imported = await batchCreateTransactions(user.id, parsed);
+  await updateUser(user.id, { smsConfig: { ...config, identity, lastSync: new Date().toISOString() } });
+
+  // Which re-read transactions now read differently
+  const before = new Map(removed.map(t => [t.messageId, t]));
+  let updated = 0;
+  let changed = 0;
+  for (const t of imported) {
+    const old = before.get(t.messageId);
+    if (!old) continue;
+    updated++;
+    if (['amount', 'currency', 'type', 'merchant', 'category', 'status'].some(f => old[f] !== t[f])) changed++;
+  }
+
+  const result = {
     scanned: messages.length,
-    fromYourSources: messages.length - skippedSender,
-    imported: imported.length,
+    fromYourSources: matched.length,
+    imported: imported.length - updated,
     alreadyImported: parsed.length - imported.length,
     ignored,
     skippedOtherSenders: skippedSender
   };
+  if (reread) {
+    result.updated = updated;
+    result.changed = changed;
+    result.removed = removed.length - updated;
+  }
+  if (collectSkipped) result.skipped = skipped;
+  return result;
 }
-

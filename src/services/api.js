@@ -55,7 +55,7 @@ const remoteApi = {
   sms: {
     getConfig: () => request('/sms/config'),
     saveConfig: (config) => request('/sms/config', { method: 'POST', body: JSON.stringify(config) }),
-    sync: (messages) => request('/sms/sync', { method: 'POST', body: JSON.stringify({ messages }) }),
+    sync: (messages, options) => request('/sms/sync', { method: 'POST', body: JSON.stringify({ messages, ...(options?.reread ? { reread: true } : {}) }) }),
     demo: () => request('/sms/demo', { method: 'POST' }),
     createForwarding: (timeZone) => request('/sms/forwarding', { method: 'POST', body: JSON.stringify({ timeZone }) }),
     disableForwarding: () => request('/sms/forwarding', { method: 'DELETE' })

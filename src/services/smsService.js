@@ -89,16 +89,22 @@ export const smsService = {
    * Reads the whole inbox (or `limit` messages), keeps messages from enabled
    * sources and imports them in batches so large inboxes stay within the
    * server's request limits. onProgress({ done, total }) reports the upload.
+   * reread: true reads already-imported alerts again with the latest rules.
    */
-  scanAndImport: async (smsConfig, { limit = 0, onProgress } = {}) => {
+  scanAndImport: async (smsConfig, { limit = 0, onProgress, reread = false } = {}) => {
     const all = await smsService.readInbox(limit, ({ read, total }) => onProgress?.({ phase: 'reading', done: read, total }));
     const relevant = filterToSources(all, smsConfig);
     const totals = {
+      reread,
       scanned: all.length,
       fromYourSources: 0,
       imported: 0,
       alreadyImported: 0,
+      updated: 0,
+      changed: 0,
+      removed: 0,
       ignored: 0,
+      skipped: [],
       skippedOtherSenders: all.length - relevant.length,
       otherMoneySenders: moneySendersNotSelected(all, relevant)
     };
@@ -107,12 +113,16 @@ export const smsService = {
     const BATCH = 400;
     onProgress?.({ phase: 'importing', done: 0, total: relevant.length });
     for (let i = 0; i < relevant.length; i += BATCH) {
-      const res = await api.sms.sync(relevant.slice(i, i + BATCH));
+      const res = await api.sms.sync(relevant.slice(i, i + BATCH), { reread });
       totals.fromYourSources += res.fromYourSources || 0;
       totals.imported += res.imported || 0;
       totals.alreadyImported += res.alreadyImported || 0;
+      totals.updated += res.updated || 0;
+      totals.changed += res.changed || 0;
+      totals.removed += res.removed || 0;
       totals.ignored += res.ignored || 0;
       totals.skippedOtherSenders += res.skippedOtherSenders || 0;
+      if (Array.isArray(res.skipped)) totals.skipped.push(...res.skipped.slice(0, 200 - totals.skipped.length));
       onProgress?.({ phase: 'importing', done: Math.min(i + BATCH, relevant.length), total: relevant.length });
     }
     totals.message = `Imported ${totals.imported} new transaction${totals.imported === 1 ? '' : 's'} from ${totals.fromYourSources} alert${totals.fromYourSources === 1 ? '' : 's'} (${totals.scanned} messages checked).`;

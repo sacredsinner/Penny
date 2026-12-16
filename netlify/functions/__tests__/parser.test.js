@@ -21,7 +21,8 @@ test('MBL credit with remarks is income', () => {
   const t = parse('Dear Customer, Your A/C 01XXXXXX0012 has been credited by NPR 45,000.00. Remarks: SALARY NOV. Avl Bal NPR 70,340.50 -MBL');
   assert.equal(t.type, 'income');
   assert.equal(t.amount, 45000);
-  assert.equal(t.merchant, 'SALARY NOV');
+  assert.equal(t.merchant, 'Salary');
+  assert.match(t.notes, /SALARY NOV/);
   assert.equal(t.category, 'Income & Salary');
 });
 
@@ -39,7 +40,7 @@ test('eSewa payment with "Rs." and a balance afterwards', () => {
   assert.equal(t.amount, 500);
   assert.equal(t.currency, 'NPR');
   assert.equal(t.merchant, 'NTC Topup');
-  assert.equal(t.category, 'Utilities & Bills');
+  assert.equal(t.category, 'Mobile & Internet');
   assert.equal(t.referenceNumber, '0EFG67890');
 });
 
